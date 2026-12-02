@@ -25,6 +25,11 @@
   .ok { background: #2e9b57; } .warn { background: #d99a00; } .bad { background: #d4382c; } .none { background: #9aa0a6; }
   .why { color: var(--muted); font-size: 13px; }
   .sub { color: var(--muted); font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0 8px; }
+  .tile { background: var(--card); border-radius: 12px; padding: 12px 14px; }
+  .tile .k { color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; margin: 2px 0; }
+  @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 8px 4px; } }
 </style>
 </head>
@@ -32,6 +37,7 @@
 <main>
 <header><img src="icon.png?v=2" alt=""><h1>Collection status</h1></header>
 <p class="muted" id="checked">Loading…</p>
+<div id="usage"></div>
 <div id="banner"></div>
 <div class="summary" id="summary"></div>
 <div id="list"></div>
@@ -137,10 +143,28 @@ async function load() {
     document.getElementById("banner").innerHTML = !latest || Date.now() - latest > SERVER_HOURS * H
       ? `<div class="banner bad">The collecting server hasn't reported in over ${SERVER_HOURS} hours. It may be down.</div>` : "";
     render();
+    loadUsage(pass);
     loadScout(pass);
   } catch (e) {
     document.getElementById("checked").textContent = `Couldn't load the status (${e.message}).`;
   }
+}
+// Is anyone using the app? Counts from usage_view (searches are tallied per phone by a hashed random id).
+async function loadUsage(pass) {
+  try {
+    const r = await fetch(URL_.replace("store_health_view", "usage_view"), { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass }) });
+    if (!r.ok) return;
+    const u = await r.json();
+    const n = (x) => Number(x || 0).toLocaleString();
+    const tile = (k, v, sub) => `<div class="tile"><div class="k">${k}</div><div class="v">${n(v)}</div><div class="sub">${sub}</div></div>`;
+    const since = u.since ? new Date(u.since + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+    document.getElementById("usage").innerHTML = `<div class="tiles">
+      ${tile("Users", u.users_7, `last 7 days · ${n(u.users_1)} today · ${n(u.users_all)} all time`)}
+      ${tile("Searches", u.searches_7, `last 7 days · ${n(u.searches_1)} today · ${n(u.searches_all)} all time`)}
+      ${tile("Alerts", u.alerts, `active on ${n(u.alert_phones)} phones · ${n(u.alerts_new_7)} new · ${n(u.alerts_sent_7)} sent (7 days)`)}
+      ${tile("Area requests", u.area_requests_7, `last 7 days · ${n(u.area_requests_new_7)} became areas · ${n(u.area_requests)} all time`)}
+    </div>${since ? `<p class="sub">Users and searches counted since ${since}${u.searches_no_id_7 ? `; ${n(u.searches_no_id_7)} searches this week came from older app builds that can't be counted as users` : ""}.</p>` : ""}`;
+  } catch {}
 }
 // Stores on Flipp near a hub that the app doesn't cover yet (the server checks weekly; server/flippscout.js).
 async function loadScout(pass) {
