@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Meat Deals – Store status</title>
+<title>Meat Deals – Collection status</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="icon.png?v=2">
 <style>
@@ -30,7 +30,7 @@
 </head>
 <body>
 <main>
-<header><img src="icon.png?v=2" alt=""><h1>Store status</h1></header>
+<header><img src="icon.png?v=2" alt=""><h1>Collection status</h1></header>
 <p class="muted" id="checked">Loading…</p>
 <div id="banner"></div>
 <div class="summary" id="summary"></div>
@@ -38,7 +38,7 @@
 <nav><a href="index.html">Support</a> · <a href="privacy.html">Privacy</a></nav>
 </main>
 <script>
-const URL_ = "https://gxwwzjgegsqpmhknnkvr.supabase.co/rest/v1/store_health?select=*&order=hub,chain_name,store_name";
+const URL_ = "https://gxwwzjgegsqpmhknnkvr.supabase.co/rest/v1/store_health?select=*&order=chain_name,store_name";
 const KEY = "sb_publishable_m_Crzo-fb-Fe1vWtaXbdVw_WAYRSkl8"; // the app's public read-only key
 const H = 3600e3;
 const STALE_HOURS = 48;   // no good collect in this long: stopped
@@ -62,31 +62,45 @@ function health(s) {
   if (!s.items_now && !s.usual_items) return ["none", "No items in its ad (normal for this store)"];
   return ["ok", ""];
 }
-const LABEL = { bad: "Broken", ok: "Working", none: "No items", warn: "Late" };
+const LABEL = { bad: "Broken", warn: "Partly broken", ok: "Working" };
 let rows = [], filter = "";
 
-function render() {
+// One row per collection source (a chain's weekly ad, its online shop, a PDF), since a chain's stores share it.
+// A store whose ad never has items ("none") counts as working.
+function sources() {
   const groups = new Map();
   for (const s of rows) {
-    if (filter && s.h[0] !== filter) continue;
-    const k = s.hub || "Outside every area";
-    (groups.get(k) || groups.set(k, []).get(k)).push(s);
+    const k = `${s.chain_name}|${s.feed}`;
+    (groups.get(k) || groups.set(k, { name: s.chain_name, feed: s.feed, stores: [] }).get(k)).stores.push(s);
   }
-  // Broken first within each area.
-  const order = { bad: 0, warn: 1, none: 2, ok: 3 };
-  document.getElementById("list").innerHTML = [...groups].map(([hub, list]) => `
-    <h2>${hub} <small>${list.length} stores</small></h2>
-    <table><thead><tr><th>Store</th><th class="hide-sm">Source</th><th class="num">Items</th><th class="num">Last worked</th></tr></thead><tbody>
-    ${list.sort((a, b) => order[a.h[0]] - order[b.h[0]]).map((s) => `<tr>
-      <td><span class="dot ${s.h[0]}"></span><strong>${esc(s.chain_name)}</strong> ${esc(s.store_name.replace(s.chain_name, "").trim() || s.city || "")}
-        ${s.h[1] ? `<div class="why">${esc(s.h[1])}</div>` : ""}</td>
-      <td class="hide-sm sub">${esc(s.feed)}</td>
-      <td class="num">${s.items_now}${s.usual_items != null ? `<div class="sub">usually ${s.usual_items}</div>` : ""}</td>
-      <td class="num">${ago(s.last_ok_at)}</td></tr>`).join("")}
-    </tbody></table>`).join("") || `<p class="muted">Nothing to show.</p>`;
+  return [...groups.values()].map((g) => {
+    const bad = g.stores.filter((s) => s.h[0] === "bad");
+    const n = g.stores.length;
+    const items = g.stores.map((s) => s.last_found ?? s.items_now).sort((a, b) => a - b)[Math.floor(n / 2)];
+    const lastOk = g.stores.reduce((m, s) => Math.max(m, Date.parse(s.last_ok_at) || 0), 0);
+    const state = !bad.length ? "ok" : bad.length === n ? "bad" : "warn";
+    const why = !bad.length ? "" : n === 1 ? bad[0].h[1]
+      : `${bad.length} of ${n} stores: ${[...new Set(bad.map((s) => s.h[1].split(":")[0]))].join(", ").toLowerCase()} (${bad.map((s) => s.store_name.replace(g.name, "").trim() || s.city).join(", ")})`;
+    return { ...g, n, items, lastOk, state, why };
+  });
+}
+
+function render() {
+  const all = sources();
+  const order = { bad: 0, warn: 1, ok: 2 };
+  const list = all.filter((g) => !filter || g.state === filter).sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
+  document.getElementById("list").innerHTML = list.length ? `
+    <table><thead><tr><th>Source</th><th class="num hide-sm">Stores</th><th class="num">Items</th><th class="num">Last worked</th></tr></thead><tbody>
+    ${list.map((g) => `<tr>
+      <td><span class="dot ${g.state === "warn" ? "warn" : g.state}"></span><strong>${esc(g.name)}</strong> <span class="sub">${esc(g.feed)}</span>
+        ${g.why ? `<div class="why">${esc(g.why)}</div>` : ""}</td>
+      <td class="num hide-sm">${g.n}</td>
+      <td class="num">${g.items}${g.n > 1 ? `<div class="sub">per store</div>` : ""}</td>
+      <td class="num">${g.lastOk ? ago(new Date(g.lastOk).toISOString()) : "never"}</td></tr>`).join("")}
+    </tbody></table>` : `<p class="muted">Nothing to show.</p>`;
   const counts = {};
-  for (const s of rows) counts[s.h[0]] = (counts[s.h[0]] || 0) + 1;
-  document.getElementById("summary").innerHTML = ["bad", "ok", "none"].filter((k) => counts[k]).map((k) =>
+  for (const g of all) counts[g.state] = (counts[g.state] || 0) + 1;
+  document.getElementById("summary").innerHTML = ["bad", "warn", "ok"].filter((k) => counts[k]).map((k) =>
     `<span class="pill ${filter === k ? "on" : ""}" data-k="${k}"><span class="dot ${k}"></span>${counts[k]} ${LABEL[k]}</span>`).join("");
   document.querySelectorAll(".pill").forEach((p) => (p.onclick = () => ((filter = filter === p.dataset.k ? "" : p.dataset.k), render())));
 }
@@ -98,7 +112,7 @@ async function load() {
     if (!r.ok) throw new Error(r.status);
     rows = (await r.json()).map((s) => ({ ...s, h: health(s) }));
     const latest = rows.reduce((m, s) => Math.max(m, Date.parse(s.updated_at) || 0), 0);
-    document.getElementById("checked").textContent = `${rows.length} stores · server last reported ${ago(latest && new Date(latest).toISOString())}`;
+    document.getElementById("checked").textContent = `${sources().length} sources · ${rows.length} stores · server last reported ${ago(latest && new Date(latest).toISOString())}`;
     document.getElementById("banner").innerHTML = !latest || Date.now() - latest > SERVER_HOURS * H
       ? `<div class="banner bad">The collecting server hasn't reported in over ${SERVER_HOURS} hours. It may be down.</div>` : "";
     render();
