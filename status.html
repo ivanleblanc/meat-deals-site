@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Meat Deals – Store status</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.png?v=2">
+<style>
+  main { max-width: 900px; }
+  .summary { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 6px; }
+  .pill { border-radius: 999px; padding: 6px 14px; font-size: 15px; font-weight: 600; background: var(--card); cursor: pointer; border: 2px solid transparent; }
+  .pill.on { border-color: var(--fg); }
+  .banner { border-radius: 12px; padding: 12px 16px; margin: 16px 0; font-weight: 600; }
+  .banner.bad { background: #fde7e5; color: #8c1d14; }
+  @media (prefers-color-scheme: dark) { .banner.bad { background: #3a1513; color: #ffb4ab; } }
+  h2 { display: flex; align-items: baseline; gap: 10px; }
+  h2 small { font-size: 15px; font-weight: 500; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; }
+  td { padding: 9px 8px; border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); vertical-align: top; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+  .ok { background: #2e9b57; } .warn { background: #d99a00; } .bad { background: #d4382c; } .none { background: #9aa0a6; }
+  .why { color: var(--muted); font-size: 13px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  @media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 8px 4px; } }
+</style>
+</head>
+<body>
+<main>
+<header><img src="icon.png?v=2" alt=""><h1>Store status</h1></header>
+<p class="muted" id="checked">Loading…</p>
+<div id="banner"></div>
+<div class="summary" id="summary"></div>
+<div id="list"></div>
+<nav><a href="index.html">Support</a> · <a href="privacy.html">Privacy</a></nav>
+</main>
+<script>
+const URL_ = "https://gxwwzjgegsqpmhknnkvr.supabase.co/rest/v1/store_health?select=*&order=hub,chain_name,store_name";
+const KEY = "sb_publishable_m_Crzo-fb-Fe1vWtaXbdVw_WAYRSkl8"; // the app's public read-only key
+const H = 3600e3;
+const STALE_HOURS = 48;   // no good collect in this long: stopped
+const SERVER_HOURS = 3;   // the server reports at least hourly
+
+const ago = (t) => {
+  if (!t) return "never";
+  const m = Math.round((Date.now() - Date.parse(t)) / 60e3);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} hr ago` : `${Math.round(h / 24)} days ago`;
+};
+
+// A store's health, from its own history: 0 items is only a problem for a store that usually has items.
+function health(s) {
+  if (!s.last_ok_at) return ["bad", "Never collected"];
+  if (s.last_try_ok === false) return ["bad", `Failing: ${s.note || "error"}`];
+  if (Date.now() - Date.parse(s.last_ok_at) > STALE_HOURS * H) return ["bad", `Stopped: last worked ${ago(s.last_ok_at)}`];
+  if (s.usual_items >= 10 && (s.last_found ?? 0) < s.usual_items * 0.2)
+    return ["bad", `Dropped: found ${s.last_found ?? 0}, usually ${s.usual_items}`];
+  if (!s.items_now && !s.usual_items) return ["none", "No items in its ad (normal for this store)"];
+  return ["ok", ""];
+}
+const LABEL = { bad: "Broken", ok: "Working", none: "No items", warn: "Late" };
+let rows = [], filter = "";
+
+function render() {
+  const groups = new Map();
+  for (const s of rows) {
+    if (filter && s.h[0] !== filter) continue;
+    const k = s.hub || "Outside every area";
+    (groups.get(k) || groups.set(k, []).get(k)).push(s);
+  }
+  // Broken first within each area.
+  const order = { bad: 0, warn: 1, none: 2, ok: 3 };
+  document.getElementById("list").innerHTML = [...groups].map(([hub, list]) => `
+    <h2>${hub} <small>${list.length} stores</small></h2>
+    <table><thead><tr><th>Store</th><th class="hide-sm">Source</th><th class="num">Items</th><th class="num">Last worked</th></tr></thead><tbody>
+    ${list.sort((a, b) => order[a.h[0]] - order[b.h[0]]).map((s) => `<tr>
+      <td><span class="dot ${s.h[0]}"></span><strong>${esc(s.chain_name)}</strong> ${esc(s.store_name.replace(s.chain_name, "").trim() || s.city || "")}
+        ${s.h[1] ? `<div class="why">${esc(s.h[1])}</div>` : ""}</td>
+      <td class="hide-sm sub">${esc(s.feed)}</td>
+      <td class="num">${s.items_now}${s.usual_items != null ? `<div class="sub">usually ${s.usual_items}</div>` : ""}</td>
+      <td class="num">${ago(s.last_ok_at)}</td></tr>`).join("")}
+    </tbody></table>`).join("") || `<p class="muted">Nothing to show.</p>`;
+  const counts = {};
+  for (const s of rows) counts[s.h[0]] = (counts[s.h[0]] || 0) + 1;
+  document.getElementById("summary").innerHTML = ["bad", "ok", "none"].filter((k) => counts[k]).map((k) =>
+    `<span class="pill ${filter === k ? "on" : ""}" data-k="${k}"><span class="dot ${k}"></span>${counts[k]} ${LABEL[k]}</span>`).join("");
+  document.querySelectorAll(".pill").forEach((p) => (p.onclick = () => ((filter = filter === p.dataset.k ? "" : p.dataset.k), render())));
+}
+const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+async function load() {
+  try {
+    const r = await fetch(URL_, { headers: { apikey: KEY, "Accept-Profile": "meat_deals" } });
+    if (!r.ok) throw new Error(r.status);
+    rows = (await r.json()).map((s) => ({ ...s, h: health(s) }));
+    const latest = rows.reduce((m, s) => Math.max(m, Date.parse(s.updated_at) || 0), 0);
+    document.getElementById("checked").textContent = `${rows.length} stores · server last reported ${ago(latest && new Date(latest).toISOString())}`;
+    document.getElementById("banner").innerHTML = !latest || Date.now() - latest > SERVER_HOURS * H
+      ? `<div class="banner bad">The collecting server hasn't reported in over ${SERVER_HOURS} hours. It may be down.</div>` : "";
+    render();
+  } catch (e) {
+    document.getElementById("checked").textContent = `Couldn't load the status (${e.message}).`;
+  }
+}
+load();
+setInterval(load, 5 * 60e3);
+</script>
+</body>
+</html>
