@@ -33,6 +33,7 @@
   .tab { font: inherit; font-weight: 600; font-size: 16px; padding: 10px 16px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
   .tab.on { color: var(--fg); border-bottom-color: var(--accent); }
   .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+  .btn { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 8px 4px; } }
 </style>
@@ -41,7 +42,7 @@
 <main>
 <header><img src="icon.png?v=2" alt=""><h1>Status</h1></header>
 <div id="usage"></div>
-<div class="tabs" id="tabs" hidden><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button></div>
+<div class="tabs" id="tabs" hidden><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="roundup">Roundup</button></div>
 <section id="tab-collection">
 <p class="muted" id="checked">Loading…</p>
 <div id="banner"></div>
@@ -50,6 +51,7 @@
 <div id="scout"></div>
 </section>
 <section id="tab-hubs" hidden><p class="muted">Loading…</p></section>
+<section id="tab-roundup" hidden><p class="muted">Loading…</p></section>
 <nav><a href="index.html">Support</a> · <a href="privacy.html">Privacy</a></nav>
 </main>
 <script>
@@ -156,6 +158,7 @@ async function load() {
     document.getElementById("tabs").hidden = false;
     loadUsage(pass);
     loadHubs(pass);
+    if (!ru.items.length) loadRoundup(pass);
     loadScout(pass);
   } catch (e) {
     document.getElementById("checked").textContent = `Couldn't load the status (${e.message}).`;
@@ -194,6 +197,129 @@ async function loadHubs(pass) {
           <td class="num">${day(h.created_at)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No hubs.</p>`}`;
   } catch (e) {
     el.innerHTML = `<p class="muted">Couldn't load the hubs (${esc(e.message)}).</p>`;
+  }
+}
+
+// Roundup: this week's cheapest meat around a town, to post in local groups (roundup_view). Untick a row to leave it
+// out; the text and the image follow. The town and distance are remembered on this device.
+const RU_KEY = "roundupPlace";
+let ru = { pass: "", places: [], items: [], off: new Set(), city: "", miles: 15 };
+const money = (n) => `$${Number(n).toFixed(2)}`;
+const lowNote = (x) => x.low === "record" ? "lowest we've tracked" : x.low ? "near its lowest" : "";
+const where = (x) => (x.city && x.city !== ru.city ? `${x.chain}, ${x.city}` : x.chain);
+const weekOf = () => new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const picked = () => ru.items.filter((x) => !ru.off.has(x.cut));
+
+function roundupText() {
+  const lines = picked().map((x) => `${x.low ? "🔥 " : "• "}${x.label}: ${money(x.per_lb)}/lb at ${where(x)}`
+    + (x.regular_per_lb ? ` (reg ${money(x.regular_per_lb)})` : "") + (x.low ? ` (${lowNote(x)})` : ""));
+  return `🥩 Cheapest meat near ${ru.city} this week (${weekOf()})\n\n${lines.join("\n")}\n\n`
+    + `Prices from this week's store ads, within ${ru.miles} miles. 🔥 = at or near the lowest price we've tracked.\n`
+    + `I made a free app that tracks these and alerts you when your cuts go on sale: meatdeals.app`;
+}
+
+// A 1080×1350 picture of the list (fits Facebook, Instagram and Nextdoor posts).
+async function roundupImage(withIcon = true) {
+  const W = 1080, H = 1350, c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d"), F = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const rows = picked();
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#b3261e"; g.fillRect(0, 0, W, 230);
+  const icon = !withIcon ? null : await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = "icon.png?v=2"; });
+  if (icon) { g.save(); g.beginPath(); g.roundRect(60, 55, 120, 120, 26); g.clip(); g.drawImage(icon, 60, 55, 120, 120); g.restore(); }
+  const tx = icon ? 210 : 60;
+  g.fillStyle = "#ffffff"; g.font = `800 60px ${F}`; g.fillText(`Cheapest meat near`, tx, 112);
+  g.fillText(ru.city, tx, 180);
+  g.font = `500 30px ${F}`; g.globalAlpha = 0.85; g.textAlign = "right"; g.fillText(`Week of ${weekOf()}`, W - 60, 112); g.globalAlpha = 1; g.textAlign = "left";
+  const top = 260, bottom = H - 130, rh = Math.min(96, (bottom - top) / Math.max(rows.length, 1));
+  const big = Math.round(Math.min(40, rh * 0.42)), small = Math.round(Math.min(27, rh * 0.29));
+  rows.forEach((x, i) => {
+    const y = top + i * rh;
+    if (i % 2) { g.fillStyle = "#f5f5f7"; g.fillRect(40, y, W - 80, rh); }
+    g.fillStyle = "#1d1d1f"; g.font = `700 ${big}px ${F}`; g.fillText(x.label, 70, y + rh * 0.47);
+    g.fillStyle = "#5f6368"; g.font = `500 ${small}px ${F}`; g.fillText(where(x), 70, y + rh * 0.84);
+    g.textAlign = "right";
+    g.fillStyle = x.low ? "#b3261e" : "#1d1d1f"; g.font = `800 ${big}px ${F}`; g.fillText(`${money(x.per_lb)}/lb`, W - 70, y + rh * 0.47);
+    g.fillStyle = x.low ? "#b3261e" : "#5f6368"; g.font = `600 ${small}px ${F}`;
+    g.fillText(x.low ? `🔥 ${lowNote(x)}` : x.regular_per_lb ? `reg ${money(x.regular_per_lb)}` : "", W - 70, y + rh * 0.84);
+    g.textAlign = "left";
+  });
+  g.fillStyle = "#1d1d1f"; g.font = `700 38px ${F}`; g.textAlign = "center"; g.fillText("meatdeals.app", W / 2, H - 70);
+  g.fillStyle = "#5f6368"; g.font = `500 26px ${F}`; g.fillText("Free app · price alerts for your favorite cuts", W / 2, H - 32);
+  return c;
+}
+
+function renderRoundup() {
+  const el = document.getElementById("tab-roundup");
+  const opts = ru.places.map((p) => `<option ${p.city === ru.city ? "selected" : ""}>${esc(p.city)}</option>`).join("");
+  el.innerHTML = `
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0">
+      <label>Near <select id="ru-city" style="font:inherit;padding:6px 8px;border-radius:8px">${opts}</select></label>
+      <label>within <select id="ru-miles" style="font:inherit;padding:6px 8px;border-radius:8px">${[10, 15, 25, 40].map((m) => `<option ${m === ru.miles ? "selected" : ""}>${m}</option>`).join("")}</select> miles</label>
+    </div>
+    ${ru.items.length ? `<table><thead><tr><th></th><th>Cut</th><th class="num">$/lb</th><th>Where</th></tr></thead><tbody>
+      ${ru.items.map((x) => `<tr style="${ru.off.has(x.cut) ? "opacity:.45" : ""}">
+        <td style="width:1%"><input type="checkbox" data-cut="${esc(x.cut)}" ${ru.off.has(x.cut) ? "" : "checked"}></td>
+        <td><strong>${esc(x.label)}</strong>${x.low ? ` <span class="badge" style="color:#b3261e">🔥 ${lowNote(x)}</span>` : ""}
+          <div class="why">${esc(x.name)}${x.size ? ` · ${esc(x.size)}` : ""}</div></td>
+        <td class="num">${money(x.per_lb)}${x.regular_per_lb ? `<div class="sub">reg ${money(x.regular_per_lb)}</div>` : ""}</td>
+        <td>${esc(x.chain)}<div class="sub">${esc(x.city || "")} · ${x.miles} mi${x.ends_at ? ` · ends ${day(x.ends_at)}` : ""}</div></td></tr>`).join("")}
+      </tbody></table>
+      <p class="sub">Untick anything that looks wrong (a mislabeled item, an odd price); the text and image follow.</p>
+      <h2>Post text</h2>
+      <textarea id="ru-text" rows="12" style="width:100%;font-family:inherit;font-size:15px;line-height:1.5;padding:12px;border-radius:10px;border:1px solid var(--muted);background:var(--bg);color:var(--fg)">${esc(roundupText())}</textarea>
+      <p><button id="ru-copy" class="btn">Copy text</button></p>
+      <h2>Image</h2>
+      <img id="ru-img" alt="Roundup image" style="width:100%;max-width:420px;border-radius:12px;border:1px solid color-mix(in srgb, var(--fg) 15%, transparent)">
+      <p><button id="ru-save" class="btn">Save image</button></p>`
+    : `<p class="muted">No meat prices within ${ru.miles} miles of ${esc(ru.city)}.</p>`}`;
+  document.getElementById("ru-city").onchange = (e) => loadRoundup(ru.pass, e.target.value, ru.miles);
+  document.getElementById("ru-miles").onchange = (e) => loadRoundup(ru.pass, ru.city, +e.target.value);
+  el.querySelectorAll("input[data-cut]").forEach((b) => (b.onchange = () => { b.checked ? ru.off.delete(b.dataset.cut) : ru.off.add(b.dataset.cut); renderRoundup(); }));
+  if (!ru.items.length) return;
+  document.getElementById("ru-copy").onclick = async (e) => {
+    const t = document.getElementById("ru-text").value;
+    try { await navigator.clipboard.writeText(t); } catch { document.getElementById("ru-text").select(); document.execCommand("copy"); }
+    e.target.textContent = "Copied ✓"; setTimeout(() => (e.target.textContent = "Copy text"), 1500);
+  };
+  (async () => {
+    let c = await roundupImage(), src;
+    try { src = c.toDataURL("image/png"); } catch { c = await roundupImage(false); src = c.toDataURL("image/png"); } // icon blocked: draw without it
+    const img = document.getElementById("ru-img");
+    if (!img) return;
+    img.src = src;
+    document.getElementById("ru-save").onclick = () => c.toBlob(async (blob) => {
+      const name = `meat-deals-${ru.city.toLowerCase().replace(/\W+/g, "-")}-${new Date().toISOString().slice(0, 10)}.png`;
+      const file = new File([blob], name, { type: "image/png" });
+      // On a phone, the share sheet has "Save Image"; elsewhere, download it.
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch {} }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    });
+  })();
+}
+
+async function loadRoundup(pass, city, miles) {
+  ru.pass = pass;
+  const el = document.getElementById("tab-roundup");
+  const call = (args) => fetch(URL_.replace("store_health_view", "roundup_view"), { method: "POST",
+    headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass, ...args }) })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  try {
+    if (!ru.places.length) ru.places = (await call({})).places;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(RU_KEY) || "{}"); } catch {}
+    city = city || saved.city || (ru.places.find((p) => p.city === "Lafayette") || ru.places[0] || {}).city;
+    miles = miles || saved.miles || 15;
+    const place = ru.places.find((p) => p.city === city);
+    if (!place) { el.innerHTML = `<p class="muted">No towns with stores yet.</p>`; return; }
+    if (city !== ru.city || miles !== ru.miles) ru.off = new Set();
+    ru.city = city; ru.miles = miles;
+    try { localStorage.setItem(RU_KEY, JSON.stringify({ city, miles })); } catch {}
+    ru.items = (await call({ p_lat: place.lat, p_lng: place.lng, p_miles: miles })).items;
+    renderRoundup();
+  } catch (e) {
+    el.innerHTML = `<p class="muted">Couldn't load the roundup (${esc(e.message)}).</p>`;
   }
 }
 
