@@ -38,7 +38,11 @@
 <nav><a href="index.html">Support</a> · <a href="privacy.html">Privacy</a></nav>
 </main>
 <script>
-const URL_ = "https://gxwwzjgegsqpmhknnkvr.supabase.co/rest/v1/store_health?select=*&order=chain_name,store_name";
+// Private: the data comes only from store_health_view(passphrase); the passphrase is remembered on this device.
+const URL_ = "https://gxwwzjgegsqpmhknnkvr.supabase.co/rest/v1/rpc/store_health_view";
+const PASS_KEY = "statusPass";
+const getPass = () => { try { return localStorage.getItem(PASS_KEY) || ""; } catch { return ""; } };
+const setPass = (v) => { try { v ? localStorage.setItem(PASS_KEY, v) : localStorage.removeItem(PASS_KEY); } catch {} };
 const KEY = "sb_publishable_m_Crzo-fb-Fe1vWtaXbdVw_WAYRSkl8"; // the app's public read-only key
 const H = 3600e3;
 const STALE_HOURS = 48;   // no good collect in this long: stopped
@@ -106,9 +110,25 @@ function render() {
 }
 const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+function askPass(msg) {
+  document.getElementById("summary").innerHTML = document.getElementById("banner").innerHTML = "";
+  document.getElementById("checked").textContent = msg;
+  document.getElementById("list").innerHTML = `<form id="passform" class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <input id="pass" type="password" placeholder="Passphrase" autocomplete="current-password" style="flex:1;min-width:180px;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--muted);background:var(--bg);color:var(--fg)">
+    <button style="font:inherit;font-weight:600;padding:10px 18px;border-radius:10px;border:0;background:var(--accent);color:#fff">Show status</button></form>`;
+  document.getElementById("passform").onsubmit = (e) => { e.preventDefault(); setPass(document.getElementById("pass").value.trim()); load(); };
+  document.getElementById("pass").focus();
+}
+
 async function load() {
+  const pass = getPass();
+  if (!pass) return askPass("This page is private.");
   try {
-    const r = await fetch(URL_, { headers: { apikey: KEY, "Accept-Profile": "meat_deals" } });
+    const r = await fetch(URL_, { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass }) });
+    if (r.status === 401 || r.status === 403 || (r.status === 400 && /passphrase/.test(await r.clone().text()))) {
+      setPass("");
+      return askPass("Wrong passphrase.");
+    }
     if (!r.ok) throw new Error(r.status);
     rows = (await r.json()).map((s) => ({ ...s, h: health(s) }));
     const latest = rows.reduce((m, s) => Math.max(m, Date.parse(s.updated_at) || 0), 0);
