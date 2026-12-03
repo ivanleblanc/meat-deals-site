@@ -307,9 +307,16 @@ function renderRoundup() {
 async function loadRoundup(pass, city, miles) {
   ru.pass = pass;
   const el = document.getElementById("tab-roundup");
-  const call = (args) => fetch(URL_.replace("store_health_view", "roundup_view"), { method: "POST",
+  // A cold or busy database can run past the public role's 3 s limit (a 500, "canceling statement due to statement
+  // timeout"); the retry is warm and quick. Other errors show the server's message, not just the status code.
+  const once = (args) => fetch(URL_.replace("store_health_view", "roundup_view"), { method: "POST",
     headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass, ...args }) })
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    .then(async (r) => {
+      if (r.ok) return r.json();
+      const body = await r.json().catch(() => ({}));
+      throw Object.assign(new Error(body.message ? `${r.status}: ${body.message}` : String(r.status)), { status: r.status });
+    });
+  const call = (args) => once(args).catch((e) => (e.status >= 500 || !e.status ? once(args) : Promise.reject(e)));
   try {
     if (!ru.places.length) ru.places = (await call({})).places;
     let saved = {};
