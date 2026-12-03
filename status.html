@@ -162,7 +162,7 @@ async function load() {
     document.getElementById("tabs").hidden = false;
     loadUsage(pass);
     loadHubs(pass);
-    if (!ru.items.length) loadRoundup(pass);
+    if (!ru.places.length) loadRoundup(pass);
     loadScout(pass);
     loadRequests(pass);
   } catch (e) {
@@ -206,14 +206,15 @@ async function loadHubs(pass) {
 }
 
 // Roundup: this week's cheapest meat around a town, to post in local groups (roundup_view). Untick a row to leave it
-// out; the text and the image follow. The town and distance are remembered on this device.
+// out; the text and the image follow. The town and distance are remembered on this device. Nothing is looked up
+// until Find, so the town and distance can be set first (and it doesn't compete with the other tabs at sign-in).
 const RU_KEY = "roundupPlace";
-let ru = { pass: "", places: [], items: [], off: new Set(), city: "", miles: 15 };
+let ru = { pass: "", places: [], items: null, off: new Set(), city: "", miles: 15, busy: false, err: "" };
 const money = (n) => `$${Number(n).toFixed(2)}`;
 const lowNote = (x) => x.low === "record" ? "lowest we've tracked" : x.low ? "near its lowest" : "";
 const where = (x) => (x.city && x.city !== ru.city ? `${x.chain}, ${x.city}` : x.chain);
 const weekOf = () => new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const picked = () => ru.items.filter((x) => !ru.off.has(x.cut));
+const picked = () => (ru.items || []).filter((x) => !ru.off.has(x.cut));
 
 function roundupText() {
   const lines = picked().map((x) => `${x.low ? "🔥 " : "• "}${x.label}: ${money(x.per_lb)}/lb at ${where(x)}`
@@ -262,8 +263,11 @@ function renderRoundup() {
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0">
       <label>Near <select id="ru-city" style="font:inherit;padding:6px 8px;border-radius:8px">${opts}</select></label>
       <label>within <select id="ru-miles" style="font:inherit;padding:6px 8px;border-radius:8px">${[10, 15, 25, 40].map((m) => `<option ${m === ru.miles ? "selected" : ""}>${m}</option>`).join("")}</select> miles</label>
+      <button id="ru-find" class="btn" ${ru.busy ? "disabled" : ""}>${ru.busy ? "Finding…" : "Find"}</button>
     </div>
-    ${ru.items.length ? `<table><thead><tr><th></th><th>Cut</th><th class="num">$/lb</th><th>Where</th></tr></thead><tbody>
+    ${ru.err ? `<p class="muted">Couldn't load the roundup (${esc(ru.err)}).</p>`
+    : ru.busy || !ru.items ? `<p class="muted">${ru.busy ? "Finding this week's cheapest meat…" : "Pick a town and distance, then Find."}</p>`
+    : ru.items.length ? `<table><thead><tr><th></th><th>Cut</th><th class="num">$/lb</th><th>Where</th></tr></thead><tbody>
       ${ru.items.map((x) => `<tr style="${ru.off.has(x.cut) ? "opacity:.45" : ""}">
         <td style="width:1%"><input type="checkbox" data-cut="${esc(x.cut)}" ${ru.off.has(x.cut) ? "" : "checked"}></td>
         <td><strong>${esc(x.label)}</strong>${x.low ? ` <span class="badge" style="color:#b3261e">🔥 ${lowNote(x)}</span>` : ""}
@@ -279,10 +283,16 @@ function renderRoundup() {
       <img id="ru-img" alt="Roundup image" style="width:100%;max-width:420px;border-radius:12px;border:1px solid color-mix(in srgb, var(--fg) 15%, transparent)">
       <p><button id="ru-save" class="btn">Save image</button></p>`
     : `<p class="muted">No meat prices within ${ru.miles} miles of ${esc(ru.city)}.</p>`}`;
-  document.getElementById("ru-city").onchange = (e) => loadRoundup(ru.pass, e.target.value, ru.miles);
-  document.getElementById("ru-miles").onchange = (e) => loadRoundup(ru.pass, ru.city, +e.target.value);
+  const pick = (city, miles) => {
+    ru.city = city; ru.miles = miles; ru.items = null; ru.off = new Set(); ru.err = "";
+    try { localStorage.setItem(RU_KEY, JSON.stringify({ city, miles })); } catch {}
+    renderRoundup();
+  };
+  document.getElementById("ru-city").onchange = (e) => pick(e.target.value, ru.miles);
+  document.getElementById("ru-miles").onchange = (e) => pick(ru.city, +e.target.value);
+  document.getElementById("ru-find").onclick = findRoundup;
   el.querySelectorAll("input[data-cut]").forEach((b) => (b.onchange = () => { b.checked ? ru.off.delete(b.dataset.cut) : ru.off.add(b.dataset.cut); renderRoundup(); }));
-  if (!ru.items.length) return;
+  if (!ru.items?.length) return;
   document.getElementById("ru-copy").onclick = async (e) => {
     const t = document.getElementById("ru-text").value;
     try { await navigator.clipboard.writeText(t); } catch { document.getElementById("ru-text").select(); document.execCommand("copy"); }
@@ -304,35 +314,47 @@ function renderRoundup() {
   })();
 }
 
-async function loadRoundup(pass, city, miles) {
-  ru.pass = pass;
-  const el = document.getElementById("tab-roundup");
-  // A cold or busy database can run past the public role's 3 s limit (a 500, "canceling statement due to statement
-  // timeout"); the retry is warm and quick. Other errors show the server's message, not just the status code.
-  const once = (args) => fetch(URL_.replace("store_health_view", "roundup_view"), { method: "POST",
-    headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass, ...args }) })
+// A cold or busy database can run past the public role's 3 s limit (a 500, "canceling statement due to statement
+// timeout"); the retry is warm and quick. Other errors show the server's message, not just the status code.
+function roundupCall(args) {
+  const once = () => fetch(URL_.replace("store_health_view", "roundup_view"), { method: "POST",
+    headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: ru.pass, ...args }) })
     .then(async (r) => {
       if (r.ok) return r.json();
       const body = await r.json().catch(() => ({}));
       throw Object.assign(new Error(body.message ? `${r.status}: ${body.message}` : String(r.status)), { status: r.status });
     });
-  const call = (args) => once(args).catch((e) => (e.status >= 500 || !e.status ? once(args) : Promise.reject(e)));
+  return once().catch((e) => (e.status >= 500 || !e.status ? once() : Promise.reject(e)));
+}
+
+// At sign-in: just the towns (quick), and the last town and distance used on this device.
+async function loadRoundup(pass) {
+  ru.pass = pass;
+  const el = document.getElementById("tab-roundup");
   try {
-    if (!ru.places.length) ru.places = (await call({})).places;
+    ru.places = (await roundupCall({})).places;
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(RU_KEY) || "{}"); } catch {}
-    city = city || saved.city || (ru.places.find((p) => p.city === "Lafayette") || ru.places[0] || {}).city;
-    miles = miles || saved.miles || 15;
-    const place = ru.places.find((p) => p.city === city);
-    if (!place) { el.innerHTML = `<p class="muted">No towns with stores yet.</p>`; return; }
-    if (city !== ru.city || miles !== ru.miles) ru.off = new Set();
-    ru.city = city; ru.miles = miles;
-    try { localStorage.setItem(RU_KEY, JSON.stringify({ city, miles })); } catch {}
-    ru.items = (await call({ p_lat: place.lat, p_lng: place.lng, p_miles: miles })).items;
+    const city = saved.city || "Lafayette";
+    ru.city = (ru.places.find((p) => p.city === city) || ru.places.find((p) => p.city === "Lafayette") || ru.places[0] || {}).city;
+    ru.miles = saved.miles || 15;
+    if (!ru.city) { el.innerHTML = `<p class="muted">No towns with stores yet.</p>`; return; }
     renderRoundup();
   } catch (e) {
     el.innerHTML = `<p class="muted">Couldn't load the roundup (${esc(e.message)}).</p>`;
   }
+}
+
+async function findRoundup() {
+  const place = ru.places.find((p) => p.city === ru.city);
+  if (!place || ru.busy) return;
+  const want = `${ru.city}|${ru.miles}`;
+  ru.busy = true; ru.err = ""; renderRoundup();
+  try {
+    const items = (await roundupCall({ p_lat: place.lat, p_lng: place.lng, p_miles: ru.miles })).items;
+    if (want === `${ru.city}|${ru.miles}`) { ru.items = items; ru.off = new Set(); }
+  } catch (e) { ru.err = e.message; }
+  ru.busy = false; renderRoundup();
 }
 
 // Is anyone using the app? Counts from usage_view (searches are tallied per phone by a hashed random id).
