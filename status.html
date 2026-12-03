@@ -36,9 +36,6 @@
   .tab { white-space: nowrap; }
   @media (max-width: 480px) { .tab { padding: 10px 10px; font-size: 15px; } }
   .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
-  .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
-  .seg button { font: inherit; font-weight: 600; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: var(--bg); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
   .btn { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 8px 4px; } }
@@ -212,20 +209,17 @@ async function loadHubs(pass) {
 // out; the text and the image follow. The town and distance are remembered on this device. Nothing is looked up
 // until Find, so the town and distance can be set first (and it doesn't compete with the other tabs at sign-in).
 const RU_KEY = "roundupPlace";
-let ru = { pass: "", places: [], items: null, off: new Set(), city: "", miles: 15, show: "all", busy: false, err: "" };
-// Which prices, as the app's Show filter: every price, sale prices, or only ones at or near the lowest they've been nearby.
-const RU_SHOW = [["all", "All"], ["sale", "Sale"], ["hot", "🔥 Lowest"]];
+let ru = { pass: "", places: [], items: null, off: new Set(), city: "", miles: 15, busy: false, err: "" };
 const money = (n) => `$${Number(n).toFixed(2)}`;
 const lowNote = (x) => x.low === "record" ? "lowest we've tracked" : x.low ? "near its lowest" : "";
 const where = (x) => (x.city && x.city !== ru.city ? `${x.chain}, ${x.city}` : x.chain);
 const weekOf = () => new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const headline = () => ru.show === "hot" ? "Lowest meat prices near" : ru.show === "sale" ? "Best meat sales near" : "Cheapest meat near";
 const picked = () => (ru.items || []).filter((x) => !ru.off.has(x.cut));
 
 function roundupText() {
   const lines = picked().map((x) => `${x.low ? "🔥 " : "• "}${x.label}: ${money(x.per_lb)}/lb at ${where(x)}`
     + (x.regular_per_lb ? ` (reg ${money(x.regular_per_lb)})` : "") + (x.low ? ` (${lowNote(x)})` : ""));
-  return `🥩 ${headline()} ${ru.city} this week (${weekOf()})\n\n${lines.join("\n")}\n\n`
+  return `🥩 Cheapest meat near ${ru.city} this week (${weekOf()})\n\n${lines.join("\n")}\n\n`
     + `Prices from this week's store ads, within ${ru.miles} miles. 🔥 = at or near the lowest price we've tracked.\n`
     + `I made a free app that tracks these and alerts you when your cuts go on sale: meatdeals.app`;
 }
@@ -241,7 +235,7 @@ async function roundupImage(withIcon = true) {
   const icon = !withIcon ? null : await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = "icon.png?v=2"; });
   if (icon) { g.save(); g.beginPath(); g.roundRect(60, 55, 120, 120, 26); g.clip(); g.drawImage(icon, 60, 55, 120, 120); g.restore(); }
   const tx = icon ? 210 : 60;
-  g.fillStyle = "#ffffff"; g.font = `800 60px ${F}`; g.fillText(headline(), tx, 112);
+  g.fillStyle = "#ffffff"; g.font = `800 60px ${F}`; g.fillText(`Cheapest meat near`, tx, 112);
   g.fillText(ru.city, tx, 180);
   g.font = `500 30px ${F}`; g.globalAlpha = 0.85; g.textAlign = "right"; g.fillText(`Week of ${weekOf()}`, W - 60, 112); g.globalAlpha = 1; g.textAlign = "left";
   const top = 260, bottom = H - 130, rh = Math.min(96, (bottom - top) / Math.max(rows.length, 1));
@@ -269,10 +263,8 @@ function renderRoundup() {
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0">
       <label>Near <select id="ru-city" style="font:inherit;padding:6px 8px;border-radius:8px">${opts}</select></label>
       <label>within <select id="ru-miles" style="font:inherit;padding:6px 8px;border-radius:8px">${[10, 15, 25, 40].map((m) => `<option ${m === ru.miles ? "selected" : ""}>${m}</option>`).join("")}</select> miles</label>
-      <span class="seg" role="group" aria-label="Show">${RU_SHOW.map(([k, label]) => `<button data-show="${k}" aria-pressed="${ru.show === k}">${label}</button>`).join("")}</span>
       <button id="ru-find" class="btn" ${ru.busy ? "disabled" : ""}>${ru.busy ? "Finding…" : "Find"}</button>
     </div>
-    ${ru.show === "hot" ? `<p class="sub" style="margin-top:-6px">Only prices at or near the lowest they've been at stores near ${esc(ru.city)}.</p>` : ""}
     ${ru.err ? `<p class="muted">Couldn't load the roundup (${esc(ru.err)}).</p>`
     : ru.busy || !ru.items ? `<p class="muted">${ru.busy ? "Finding this week's cheapest meat…" : "Pick a town and distance, then Find."}</p>`
     : ru.items.length ? `<table><thead><tr><th></th><th>Cut</th><th class="num">$/lb</th><th>Where</th></tr></thead><tbody>
@@ -290,16 +282,14 @@ function renderRoundup() {
       <h2>Image</h2>
       <img id="ru-img" alt="Roundup image" style="width:100%;max-width:420px;border-radius:12px;border:1px solid color-mix(in srgb, var(--fg) 15%, transparent)">
       <p><button id="ru-save" class="btn">Save image</button></p>`
-    : `<p class="muted">No ${ru.show === "hot" ? "prices at or near their lowest" : ru.show === "sale" ? "sale prices" : "meat prices"} within ${ru.miles} miles of ${esc(ru.city)}.</p>`}`;
-  const pick = (city, miles, show = ru.show) => {
-    if (city === ru.city && miles === ru.miles && show === ru.show) return;
-    ru.city = city; ru.miles = miles; ru.show = show; ru.items = null; ru.off = new Set(); ru.err = "";
-    try { localStorage.setItem(RU_KEY, JSON.stringify({ city, miles, show })); } catch {}
+    : `<p class="muted">No meat prices within ${ru.miles} miles of ${esc(ru.city)}.</p>`}`;
+  const pick = (city, miles) => {
+    ru.city = city; ru.miles = miles; ru.items = null; ru.off = new Set(); ru.err = "";
+    try { localStorage.setItem(RU_KEY, JSON.stringify({ city, miles })); } catch {}
     renderRoundup();
   };
   document.getElementById("ru-city").onchange = (e) => pick(e.target.value, ru.miles);
   document.getElementById("ru-miles").onchange = (e) => pick(ru.city, +e.target.value);
-  el.querySelectorAll("button[data-show]").forEach((b) => (b.onclick = () => pick(ru.city, ru.miles, b.dataset.show)));
   document.getElementById("ru-find").onclick = findRoundup;
   el.querySelectorAll("input[data-cut]").forEach((b) => (b.onchange = () => { b.checked ? ru.off.delete(b.dataset.cut) : ru.off.add(b.dataset.cut); renderRoundup(); }));
   if (!ru.items?.length) return;
@@ -348,7 +338,6 @@ async function loadRoundup(pass) {
     const city = saved.city || "Lafayette";
     ru.city = (ru.places.find((p) => p.city === city) || ru.places.find((p) => p.city === "Lafayette") || ru.places[0] || {}).city;
     ru.miles = saved.miles || 15;
-    ru.show = RU_SHOW.some(([k]) => k === saved.show) ? saved.show : "all";
     if (!ru.city) { el.innerHTML = `<p class="muted">No towns with stores yet.</p>`; return; }
     renderRoundup();
   } catch (e) {
@@ -359,11 +348,11 @@ async function loadRoundup(pass) {
 async function findRoundup() {
   const place = ru.places.find((p) => p.city === ru.city);
   if (!place || ru.busy) return;
-  const want = `${ru.city}|${ru.miles}|${ru.show}`;
+  const want = `${ru.city}|${ru.miles}`;
   ru.busy = true; ru.err = ""; renderRoundup();
   try {
-    const items = (await roundupCall({ p_lat: place.lat, p_lng: place.lng, p_miles: ru.miles, p_show: ru.show })).items;
-    if (want === `${ru.city}|${ru.miles}|${ru.show}`) { ru.items = items; ru.off = new Set(); }
+    const items = (await roundupCall({ p_lat: place.lat, p_lng: place.lng, p_miles: ru.miles })).items;
+    if (want === `${ru.city}|${ru.miles}`) { ru.items = items; ru.off = new Set(); }
   } catch (e) { ru.err = e.message; }
   ru.busy = false; renderRoundup();
 }
