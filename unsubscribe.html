@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Meat Deals – Unsubscribe</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.png?v=2">
+</head>
+<body>
+<main>
+<header><img src="icon.png?v=2" alt=""><h1>Weekly email</h1></header>
+<p id="msg" class="muted">Turning off the weekly email…</p>
+</main>
+<script>
+// The weekly deals email's "Stop these emails" link: ?t=<the account's unsubscribe token> (accounts migration, unsubscribe()).
+const URL_ = "https://gxwwzjgegsqpmhknnkvr.supabase.co/rest/v1/rpc/unsubscribe";
+const KEY = "sb_publishable_m_Crzo-fb-Fe1vWtaXbdVw_WAYRSkl8"; // the app's public key
+const msg = document.getElementById("msg");
+const t = new URLSearchParams(location.search).get("t") || "";
+const say = (s) => { msg.className = ""; msg.textContent = s; };
+if (!/^[0-9a-f]{32}$/.test(t)) say("This link isn't complete. Open it from the email again, or turn the weekly email off in the app (Account).");
+else fetch(URL_, { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_token: t }) })
+  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+  .then((email) => say(email ? `Done. ${email} won't get the weekly deals email any more. You can turn it back on in the app, under Account.` : "We couldn't find that subscription. It may already be off, or the account was deleted."))
+  .catch((e) => say(`Something went wrong (${e.message}). Try again, or turn the weekly email off in the app (Account).`));
+</script>
+</body>
+</html>
