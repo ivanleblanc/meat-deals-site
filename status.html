@@ -32,6 +32,9 @@
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 15%, transparent); margin: 22px 0 8px; }
   .tab { font: inherit; font-weight: 600; font-size: 16px; padding: 10px 16px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
   .tab.on { color: var(--fg); border-bottom-color: var(--accent); }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tab { white-space: nowrap; }
+  @media (max-width: 480px) { .tab { padding: 10px 10px; font-size: 15px; } }
   .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
   .btn { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -42,7 +45,7 @@
 <main>
 <header><img src="icon.png?v=2" alt=""><h1>Status</h1></header>
 <div id="usage"></div>
-<div class="tabs" id="tabs" hidden><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="roundup">Roundup</button></div>
+<div class="tabs" id="tabs" hidden><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="roundup">Roundup</button><button class="tab" data-tab="requests" id="req-tab">Requests</button></div>
 <section id="tab-collection">
 <p class="muted" id="checked">Loading…</p>
 <div id="banner"></div>
@@ -52,6 +55,7 @@
 </section>
 <section id="tab-hubs" hidden><p class="muted">Loading…</p></section>
 <section id="tab-roundup" hidden><p class="muted">Loading…</p></section>
+<section id="tab-requests" hidden><p class="muted">Loading…</p></section>
 <nav><a href="index.html">Meat Deals</a> · <a href="index.html#support">Support</a> · <a href="privacy.html">Privacy</a></nav>
 </main>
 <script>
@@ -160,6 +164,7 @@ async function load() {
     loadHubs(pass);
     if (!ru.items.length) loadRoundup(pass);
     loadScout(pass);
+    loadRequests(pass);
   } catch (e) {
     document.getElementById("checked").textContent = `Couldn't load the status (${e.message}).`;
   }
@@ -339,6 +344,29 @@ async function loadUsage(pass) {
       ${tile("Area requests", u.area_requests_7, `last 7 days · ${n(u.area_requests_new_7)} became areas · ${n(u.area_requests)} all time`)}
     </div>${since ? `<p class="sub">Users and searches counted since ${since}${u.searches_no_id_7 ? `; ${n(u.searches_no_id_7)} searches this week came from older app builds that can't be counted as users` : ""}.</p>` : ""}`;
   } catch {}
+}
+// Stores people asked for in the app ("Request a store"), newest first (store_requests_view). The tab shows how many are new.
+async function loadRequests(pass) {
+  const el = document.getElementById("tab-requests");
+  try {
+    const r = await fetch(URL_.replace("store_health_view", "store_requests_view"), { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass }) });
+    if (!r.ok) throw new Error(r.status);
+    const list = await r.json();
+    const fresh = list.filter((q) => q.status === "new").length;
+    document.getElementById("req-tab").textContent = fresh ? `Requests (${fresh})` : "Requests";
+    const status = (q) => q.status === "new" ? "" : `<span class="badge">${esc(q.status)}</span>`;
+    const where = (q) => [q.place, q.zip && q.zip !== q.place ? q.zip : "", q.hub ? `near ${q.hub}` : ""].filter(Boolean).join(" · ");
+    el.innerHTML = !list.length ? `<p class="muted">No store requests yet.</p>` : `
+      <p class="muted">${list.length} ${list.length === 1 ? "request" : "requests"} · ${fresh} new</p>
+      <table><thead><tr><th>Store</th><th class="num">Asked</th><th class="num">When</th></tr></thead><tbody>
+      ${list.map((q) => `<tr><td><strong>${esc(q.store)}</strong>${status(q)}<div class="sub">${esc(where(q))}</div>${q.note ? `<div class="why">${esc(q.note)}</div>` : ""}</td>
+        <td class="num">${q.asked}<div class="sub">${q.asked === 1 ? "phone" : "phones"}</div></td>
+        <td class="num">${ago(q.created_at)}</td></tr>`).join("")}
+      </tbody></table>
+      <p class="sub">Once handled, set a request's status to "added" or "declined" in the Supabase table store_requests.</p>`;
+  } catch (e) {
+    el.innerHTML = `<p class="muted">Couldn't load the requests (${esc(e.message)}).</p>`;
+  }
 }
 // Stores on Flipp near a hub that the app doesn't cover yet (the server checks weekly; server/flippscout.js).
 async function loadScout(pass) {
