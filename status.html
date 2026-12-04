@@ -213,11 +213,13 @@ let ru = { pass: "", places: [], items: null, off: new Set(), city: "", miles: 1
 const money = (n) => `$${Number(n).toFixed(2)}`;
 const lowNote = (x) => x.low === "record" ? "lowest we've tracked" : x.low ? "near its lowest" : "";
 const where = (x) => (x.city && x.city !== ru.city ? `${x.chain}, ${x.city}` : x.chain);
+// A price that needs a set pack ("5-lb pack only", ALDI ground beef chubs) says so, or the price looks wrong in the store.
+const whereFull = (x) => where(x) + (/pack only/i.test(x.size || "") ? ` · ${x.size}` : "");
 const weekOf = () => new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const picked = () => (ru.items || []).filter((x) => !ru.off.has(x.cut));
 
 function roundupText() {
-  const lines = picked().map((x) => `${x.low ? "🔥 " : "• "}${x.label}: ${money(x.per_lb)}/lb at ${where(x)}`
+  const lines = picked().map((x) => `${x.low ? "🔥 " : "• "}${x.label}: ${money(x.per_lb)}/lb at ${whereFull(x)}`
     + (x.regular_per_lb ? ` (reg ${money(x.regular_per_lb)})` : "") + (x.low ? ` (${lowNote(x)})` : ""));
   return `🥩 Cheapest meat near ${ru.city} this week (${weekOf()})\n\n${lines.join("\n")}\n\n`
     + `Prices from this week's store ads, within ${ru.miles} miles. 🔥 = at or near the lowest price we've tracked.\n`
@@ -244,7 +246,7 @@ async function roundupImage(withIcon = true) {
     const y = top + i * rh;
     if (i % 2) { g.fillStyle = "#f5f5f7"; g.fillRect(40, y, W - 80, rh); }
     g.fillStyle = "#1d1d1f"; g.font = `700 ${big}px ${F}`; g.fillText(x.label, 70, y + rh * 0.47);
-    g.fillStyle = "#5f6368"; g.font = `500 ${small}px ${F}`; g.fillText(where(x), 70, y + rh * 0.84);
+    g.fillStyle = "#5f6368"; g.font = `500 ${small}px ${F}`; g.fillText(whereFull(x), 70, y + rh * 0.84);
     g.textAlign = "right";
     g.fillStyle = x.low ? "#b3261e" : "#1d1d1f"; g.font = `800 ${big}px ${F}`; g.fillText(`${money(x.per_lb)}/lb`, W - 70, y + rh * 0.47);
     g.fillStyle = x.low ? "#b3261e" : "#5f6368"; g.font = `600 ${small}px ${F}`;
