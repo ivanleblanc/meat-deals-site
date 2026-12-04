@@ -39,6 +39,12 @@
   .btn { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 8px 4px; } }
+  /* Roundup's Near town list (filtered as you type) */
+  #ru-city { font-size: 16px; } /* 16px+ keeps iPhone from zooming in on focus */
+  .ru-cities { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 10; min-width: 14em; max-height: 260px; overflow-y: auto;
+    background: var(--bg); border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
+  .ru-cities button { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; padding: 10px 12px; cursor: pointer; }
+  .ru-cities button:hover { background: var(--card); }
 </style>
 </head>
 <body>
@@ -260,10 +266,9 @@ async function roundupImage(withIcon = true) {
 
 function renderRoundup() {
   const el = document.getElementById("tab-roundup");
-  const opts = ru.places.map((p) => `<option value="${esc(p.city)}"></option>`).join("");
   el.innerHTML = `
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0">
-      <label>Near <input id="ru-city" list="ru-cities" value="${esc(ru.city)}" autocomplete="off" spellcheck="false" style="font:inherit;padding:6px 8px;border-radius:8px;width:11em"><datalist id="ru-cities">${opts}</datalist></label>
+      <label style="position:relative">Near <input id="ru-city" value="${esc(ru.city)}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" style="font:inherit;padding:6px 8px;border-radius:8px;width:11em"><div id="ru-cities" class="ru-cities" hidden></div></label>
       <label>within <select id="ru-miles" style="font:inherit;padding:6px 8px;border-radius:8px">${[10, 15, 25, 40].map((m) => `<option ${m === ru.miles ? "selected" : ""}>${m}</option>`).join("")}</select> miles</label>
       <button id="ru-find" class="btn" ${ru.busy ? "disabled" : ""}>${ru.busy ? "Finding…" : "Find"}</button>
     </div>
@@ -290,25 +295,38 @@ function renderRoundup() {
     try { localStorage.setItem(RU_KEY, JSON.stringify({ city, miles })); } catch {}
     renderRoundup();
   };
-  // Type to filter the towns: on focus the box empties (the town stays as the placeholder) so the whole list shows;
-  // a typed name that matches a town (any case) picks it, Enter picks the first town containing the text, and
-  // leaving the box without a match puts the town back.
-  const cityBox = document.getElementById("ru-city");
-  const town = (t) => ru.places.find((p) => p.city.toLowerCase() === t.trim().toLowerCase())?.city;
-  cityBox.onfocus = () => { cityBox.placeholder = ru.city; cityBox.value = ""; };
-  // (A full name picks at once, unless it also starts a longer town's name: then Enter or the list picks it.)
-  cityBox.oninput = () => {
-    const c = town(cityBox.value);
-    if (c && c !== ru.city && !ru.places.some((p) => p.city !== c && p.city.toLowerCase().startsWith(c.toLowerCase()))) pick(c, ru.miles);
+  // Type to filter the towns. The list is the page's own (iPhone Safari shows no list for a <datalist>): on focus the
+  // box empties (the town stays as the placeholder) and every town shows; typing narrows it to towns containing the
+  // text, the ones starting with it first; tap a town or press Enter (first one) to pick; leaving puts the town back.
+  const cityBox = document.getElementById("ru-city"), cityList = document.getElementById("ru-cities");
+  const matches = () => {
+    const t = cityBox.value.trim().toLowerCase(), all = ru.places.map((p) => p.city);
+    if (!t) return all;
+    return [...all.filter((c) => c.toLowerCase().startsWith(t)), ...all.filter((c) => !c.toLowerCase().startsWith(t) && c.toLowerCase().includes(t))];
   };
+  const showList = () => {
+    const m = matches();
+    cityList.innerHTML = m.length ? m.map((c) => `<button type="button" data-city="${esc(c)}" style="${c === ru.city ? "font-weight:700" : ""}">${esc(c)}</button>`).join("")
+      : `<div class="muted" style="padding:10px 12px">No town matches</div>`;
+    cityList.hidden = false;
+  };
+  cityBox.onfocus = () => { cityBox.placeholder = ru.city; cityBox.value = ""; showList(); };
+  cityBox.oninput = showList;
   cityBox.onkeydown = (e) => {
     if (e.key === "Escape") return cityBox.blur();
     if (e.key !== "Enter") return;
-    const t = cityBox.value.trim().toLowerCase();
-    const c = town(t) || (t && ru.places.find((p) => p.city.toLowerCase().includes(t))?.city);
+    e.preventDefault();
+    const c = cityBox.value.trim() && matches()[0];
     if (c) pick(c, ru.miles); else cityBox.blur();
   };
-  cityBox.onblur = () => { if (!town(cityBox.value)) cityBox.value = ru.city; };
+  // pointerdown (not click) so the pick lands before the box loses focus and the list closes.
+  cityList.onpointerdown = (e) => {
+    const b = e.target.closest("button[data-city]");
+    if (!b) return;
+    e.preventDefault();
+    pick(b.dataset.city, ru.miles);
+  };
+  cityBox.onblur = () => { cityList.hidden = true; cityBox.value = ru.city; };
   document.getElementById("ru-miles").onchange = (e) => pick(ru.city, +e.target.value);
   document.getElementById("ru-find").onclick = findRoundup;
   el.querySelectorAll("input[data-cut]").forEach((b) => (b.onchange = () => { b.checked ? ru.off.delete(b.dataset.cut) : ru.off.add(b.dataset.cut); renderRoundup(); }));
