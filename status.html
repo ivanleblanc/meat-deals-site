@@ -334,7 +334,8 @@ async function loadRoundup(pass) {
   ru.pass = pass;
   const el = document.getElementById("tab-roundup");
   try {
-    ru.places = (await roundupCall({})).places;
+    // Towns A–Z for the Near list (the server sends them most stores first).
+    ru.places = (await roundupCall({})).places.sort((a, b) => a.city.localeCompare(b.city));
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(RU_KEY) || "{}"); } catch {}
     const city = saved.city || "Lafayette";
