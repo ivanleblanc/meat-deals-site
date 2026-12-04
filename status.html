@@ -15,7 +15,7 @@
   .banner { border-radius: 12px; padding: 12px 16px; margin: 16px 0; font-weight: 600; }
   .banner.bad { background: #fde7e5; color: #8c1d14; }
   @media (prefers-color-scheme: dark) { .banner.bad { background: #3a1513; color: #ffb4ab; } }
-  h2 { display: flex; align-items: baseline; gap: 10px; }
+  h2 { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
   h2 small { font-size: 15px; font-weight: 500; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; }
@@ -35,10 +35,43 @@
   .tabs { overflow-x: auto; scrollbar-width: none; }
   .tab { white-space: nowrap; }
   @media (max-width: 480px) { .tab { padding: 10px 10px; font-size: 15px; } }
-  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+  .badge { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
   .btn { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 8px 4px; } }
+  /* Growth tab */
+  :root { --chart: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --chart: #f26b5e; } }
+  .sigs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 640px) { .sigs { grid-template-columns: 1fr; } }
+  .sig { background: var(--card); border-radius: 12px; padding: 12px 14px; }
+  .sig-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .state { font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .state::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .state.st-ok::before { background: #2e9b57; } .state.st-warn::before { background: #d99a00; } .state.st-none::before { background: #9aa0a6; }
+  .sig-val .big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 10%, transparent); margin: 6px 0 8px; overflow: hidden; }
+  .meter div { height: 100%; border-radius: 4px; background: var(--chart); }
+  .chart { position: relative; padding: 8px 0 0 36px; }
+  .chart .grid { position: absolute; left: 36px; right: 0; top: 8px; border-top: 1px dashed color-mix(in srgb, var(--fg) 15%, transparent); }
+  .chart .grid.mid { top: calc(8px + 80px); }
+  .chart .grid span { position: absolute; right: 100%; margin-right: 6px; top: -9px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 160px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 25%, transparent); }
+  .col { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+  .bar { width: 100%; background: var(--chart); border-radius: 4px 4px 0 0; }
+  .col.today .bar { opacity: .45; }
+  .bars:hover .col:not(:hover) .bar { opacity: .35; }
+  .xl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); padding-top: 4px; }
+  .scroll { overflow-x: auto; }
+  td.ret { background: color-mix(in srgb, var(--chart) var(--f), transparent); border-top: 2px solid var(--bg); border-left: 2px solid var(--bg); border-radius: 4px; }
+  td.ret.na { background: none; color: var(--muted); }
+  .hbars { display: grid; gap: 6px; margin: 8px 0; }
+  .hrow { display: grid; grid-template-columns: 70px 1fr 48px; gap: 10px; align-items: center; font-size: 15px; }
+  .hl { color: var(--muted); } .hv { text-align: right; font-variant-numeric: tabular-nums; }
+  .ht { height: 14px; }
+  .hb { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--chart) 40%, transparent); }
+  .hrow.heavy .hb { background: var(--chart); }
+  #tip { position: fixed; display: none; z-index: 50; pointer-events: none; background: var(--fg); color: var(--bg); font-size: 13px; line-height: 1.4; padding: 6px 10px; border-radius: 8px; max-width: 240px; }
   /* Roundup's Near town list (filtered as you type) */
   #ru-city { font-size: 16px; } /* 16px+ keeps iPhone from zooming in on focus */
   .ru-cities { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 10; min-width: 14em; max-height: 260px; overflow-y: auto;
@@ -51,7 +84,7 @@
 <main>
 <header><img src="icon.png?v=2" alt=""><h1>Status</h1></header>
 <div id="usage"></div>
-<div class="tabs" id="tabs" hidden><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="roundup">Roundup</button><button class="tab" data-tab="requests" id="req-tab">Requests</button></div>
+<div class="tabs" id="tabs" hidden><button class="tab" data-tab="growth">Growth</button><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="roundup">Roundup</button><button class="tab" data-tab="requests" id="req-tab">Requests</button></div>
 <section id="tab-collection">
 <p class="muted" id="checked">Loading…</p>
 <div id="banner"></div>
@@ -59,6 +92,7 @@
 <div id="list"></div>
 <div id="scout"></div>
 </section>
+<section id="tab-growth" hidden><p class="muted">Loading…</p></section>
 <section id="tab-hubs" hidden><p class="muted">Loading…</p></section>
 <section id="tab-roundup" hidden><p class="muted">Loading…</p></section>
 <section id="tab-requests" hidden><p class="muted">Loading…</p></section>
@@ -396,23 +430,144 @@ async function findRoundup() {
   ru.busy = false; renderRoundup();
 }
 
-// Is anyone using the app? Counts from usage_view (searches are tallied per phone by a hashed random id).
+// Is anyone using the app, and coming back? Counts from usage_view: phones are tallied by a hashed random id when they
+// search or open the app. The Growth tab is the "ready to charge?" view; GOALS are rough targets, change them freely.
+const GOALS = { weeklyUsers: 1000, week4: 0.25, heavyAlerts: 50, accounts: 250 };
+const n = (x) => Number(x || 0).toLocaleString();
+const pct = (x) => `${Math.round(x * 100)}%`;
+const shortDay = (iso) => new Date(iso + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const plusDays = (iso, k) => new Date(Date.parse(iso + "T12:00Z") + k * 864e5).toISOString().slice(0, 10);
+
 async function loadUsage(pass) {
   try {
     const r = await fetch(URL_.replace("store_health_view", "usage_view"), { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass }) });
     if (!r.ok) return;
     const u = await r.json();
-    const n = (x) => Number(x || 0).toLocaleString();
-    const tile = (k, v, sub) => `<div class="tile"><div class="k">${k}</div><div class="v">${n(v)}</div><div class="sub">${sub}</div></div>`;
-    const since = u.since ? new Date(u.since + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+    const tile = (k, v, sub) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
     document.getElementById("usage").innerHTML = `<div class="tiles">
-      ${tile("Users", u.users_7, `last 7 days · ${n(u.users_1)} today · ${n(u.users_all)} all time`)}
-      ${tile("Searches", u.searches_7, `last 7 days · ${n(u.searches_1)} today · ${n(u.searches_all)} all time`)}
-      ${tile("Alerts", u.alerts, `active on ${n(u.alert_phones)} phones · ${n(u.alerts_new_7)} new · ${n(u.alerts_sent_7)} sent (7 days)`)}
-      ${tile("Area requests", u.area_requests_7, `last 7 days · ${n(u.area_requests_new_7)} became areas · ${n(u.area_requests)} all time`)}
-    </div>${since ? `<p class="sub">Users and searches counted since ${since}${u.searches_no_id_7 ? `; ${n(u.searches_no_id_7)} searches this week came from older app builds that can't be counted as users` : ""}.</p>` : ""}`;
+      ${tile("Weekly users", n(u.users_7), `${n(u.new_7)} new · ${n(u.users_1)} today`)}
+      ${tile("Searches", n(u.searches_7), `last 7 days · ${n(u.searches_1)} today`)}
+      ${tile("Alerts", n(u.alerts), `on ${n(u.alert_phones)} phones · ${n(u.alerts_sent_7)} sent this week`)}
+      ${tile("Accounts", n(u.accounts), `${n(u.accounts_new_7)} new · ${n(u.accounts_weekly_email)} get the email`)}
+    </div>`;
+    renderGrowth(u);
   } catch {}
 }
+
+// One signal on the scorecard: a meter toward its goal and a status with an icon (never color alone).
+function signal({ name, value, goal, frac, state, note }) {
+  const icon = { ok: "✓", warn: "↗", none: "…" }[state];
+  const label = { ok: "Reached", warn: "Not yet", none: "Too early" }[state];
+  return `<div class="sig">
+    <div class="sig-top"><strong>${name}</strong><span class="state st-${state}"><span aria-hidden="true">${icon}</span> ${label}</span></div>
+    <div class="sig-val"><span class="big">${value}</span> <span class="sub">goal ${goal}</span></div>
+    <div class="meter" role="meter" aria-valuenow="${Math.round(Math.min(frac, 1) * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="${name}"><div style="width:${Math.max(Math.min(frac, 1) * 100, frac > 0 ? 2 : 0)}%"></div></div>
+    <div class="sub">${note}</div></div>`;
+}
+
+function renderGrowth(u) {
+  const el = document.getElementById("tab-growth");
+  const today = new Date().toISOString().slice(0, 10); // the database counts days in UTC
+  const cohorts = u.cohorts || [];
+  // Week-4 retention: all cohorts old enough, weighted by size.
+  const ready = cohorts.filter((c) => c.w4 != null && c.size);
+  const w4 = ready.length ? ready.reduce((s, c) => s + c.w4, 0) / ready.reduce((s, c) => s + c.size, 0) : null;
+  const w1c = cohorts.filter((c) => c.w1 != null && c.size);
+  const w1 = w1c.length ? w1c.reduce((s, c) => s + c.w1, 0) / w1c.reduce((s, c) => s + c.size, 0) : null;
+  const firstW4 = cohorts.length ? plusDays(cohorts[0].week, 35) : null;
+  const per = u.alerts_per_owner || {};
+  const owners = Object.values(per).reduce((s, x) => s + x, 0);
+  const heavy = (per["4-5"] || 0) + (per["6+"] || 0);
+
+  const signals = [
+    { name: "Weekly users", value: n(u.users_7), goal: n(GOALS.weeklyUsers), frac: u.users_7 / GOALS.weeklyUsers,
+      state: u.users_7 >= GOALS.weeklyUsers ? "ok" : "warn", note: "Phones that searched or opened the app in the last 7 days." },
+    { name: "Still using it at week 4", value: w4 == null ? "–" : pct(w4), goal: pct(GOALS.week4), frac: w4 == null ? 0 : w4 / GOALS.week4,
+      state: w4 == null ? "none" : w4 >= GOALS.week4 ? "ok" : "warn",
+      note: w4 == null ? `First reading ${firstW4 ? shortDay(firstW4) : "after a few weeks"}.${w1 != null ? ` Back the next week so far: ${pct(w1)}.` : ""}`
+        : `Of phones first seen 4+ weeks ago, the share that used the app in their 4th week after.${w1 != null ? ` Week 1: ${pct(w1)}.` : ""}` },
+    { name: "Want more than a free plan", value: n(heavy), goal: n(GOALS.heavyAlerts), frac: heavy / GOALS.heavyAlerts,
+      state: heavy >= GOALS.heavyAlerts ? "ok" : "warn", note: `Phones or accounts with 4+ alerts (more than a 3-alert free plan would allow)${owners ? `: ${pct(heavy / owners)} of everyone with alerts` : ""}.` },
+    { name: "Email sign-ups", value: n(u.accounts), goal: n(GOALS.accounts), frac: u.accounts / GOALS.accounts,
+      state: u.accounts >= GOALS.accounts ? "ok" : "warn", note: "Accounts: people you can reach when a paid plan launches." },
+  ];
+  const reached = signals.filter((s) => s.state === "ok").length;
+
+  // Daily users, last 30 days (missing days are zeros). Today is still filling, so it's drawn lighter.
+  const byDay = new Map((u.by_day || []).map((x) => [x.day, x]));
+  const days = Array.from({ length: 30 }, (_, i) => plusDays(today, i - 29));
+  const top = Math.max(1, ...days.map((d) => byDay.get(d)?.users || 0));
+  const scale = niceMax(top);
+  const bars = days.map((d) => {
+    if (u.since && d < u.since) return `<div class="col" data-tip="${esc(`<strong>${shortDay(d)}</strong><br>Not counted yet`)}"></div>`;
+    const x = byDay.get(d) || { users: 0, searches: 0, opens: 0 };
+    const tip = `<strong>${shortDay(d)}${d === today ? " (so far)" : ""}</strong><br>${n(x.users)} users<br>${n(x.searches)} searches${x.opens ? ` · ${n(x.opens)} opens` : ""}`;
+    return `<div class="col${d === today ? " today" : ""}" data-tip="${esc(tip)}"><div class="bar" style="height:${(x.users / scale) * 100}%"></div></div>`;
+  }).join("");
+  const xl = days.length ? [days[0], days[Math.floor((days.length - 1) / 2)], days[days.length - 1]] : [];
+
+  // Weekly users and retention by the week a phone was first seen.
+  const weeks = u.weeks || [];
+  const cell = (c, k) => {
+    const v = c[k];
+    if (v == null) return `<td class="num ret na">–</td>`;
+    const f = c.size ? v / c.size : 0;
+    return `<td class="num ret" style="--f:${Math.round(6 + f * 49)}%" data-tip="${esc(`<strong>Week of ${shortDay(c.week)}</strong><br>${n(v)} of ${n(c.size)} came back in week ${k.slice(1)}`)}">${pct(f)}</td>`;
+  };
+  const wk = new Map(weeks.map((w) => [w.week, w]));
+
+  // Alerts per owner.
+  const buckets = ["1", "2", "3", "4-5", "6+"];
+  const bmax = Math.max(1, ...buckets.map((b) => per[b] || 0));
+  const plat = u.platforms_30 || {};
+
+  el.innerHTML = `
+    <h2>Ready to charge? <small>${reached} of ${signals.length} signals reached</small></h2>
+    <div class="sigs">${signals.map(signal).join("")}</div>
+
+    <h2>Daily users <small>last 30 days${u.since && u.since > days[0] ? ` · counting began ${shortDay(u.since)}` : ""}</small></h2>
+    <div class="chart">
+      <div class="grid"><span>${n(scale)}</span></div><div class="grid mid"><span>${n(scale / 2)}</span></div>
+      <div class="bars">${bars}</div>
+      <div class="xl">${xl.map((d) => `<span>${shortDay(d)}</span>`).join("")}</div>
+    </div>
+
+    <h2>Coming back <small>by the week phones were first seen</small></h2>
+    <div class="scroll"><table class="cohorts"><thead><tr><th>First seen</th><th class="num">Phones</th><th class="num">Week 1</th><th class="num">Week 2</th><th class="num">Week 3</th><th class="num">Week 4</th><th class="num hide-sm">Active that week</th></tr></thead><tbody>
+    ${cohorts.length ? cohorts.slice().reverse().map((c) => `<tr><td>${shortDay(c.week)}${plusDays(c.week, 7) > today ? ` <span class="badge">this week</span>` : ""}</td><td class="num">${n(c.size)}</td>
+      ${cell(c, "w1")}${cell(c, "w2")}${cell(c, "w3")}${cell(c, "w4")}<td class="num hide-sm">${n(wk.get(c.week)?.users)}</td></tr>`).join("")
+      : `<tr><td colspan="7" class="muted">No phones counted yet.</td></tr>`}
+    </tbody></table></div>
+    <p class="sub">Weeks start Monday. "Week 1" is the share of that week's new phones that used the app again the following week; "–" means that week hasn't come yet.</p>
+
+    <h2>Alerts per person <small>${n(owners)} phones or accounts with alerts</small></h2>
+    <div class="hbars">${buckets.map((b) => `<div class="hrow${b === "4-5" || b === "6+" ? " heavy" : ""}" data-tip="${esc(`<strong>${b} ${b === "1" ? "alert" : "alerts"}</strong><br>${n(per[b])} phones or accounts`)}">
+      <span class="hl">${b} ${b === "1" ? "alert" : "alerts"}</span><span class="ht"><span class="hb" style="width:${((per[b] || 0) / bmax) * 100}%"></span></span><span class="hv">${n(per[b])}</span></div>`).join("")}</div>
+    <p class="sub">Solid bars: more alerts than a 3-alert free plan would allow.</p>
+
+    <h2>Other</h2>
+    <p class="sub">Phones used in the last 30 days: ${n(plat.ios)} iPhone · ${n(plat.android)} Android${plat.unknown ? ` · ${n(plat.unknown)} not reported yet (older app builds only send that when the app opens)` : ""}.
+      Area requests this week: ${n(u.area_requests_7)} (${n(u.area_requests_new_7)} became new areas).
+      Users counted since ${u.since ? shortDay(u.since) : "–"}; app opens since ${u.opens_since ? shortDay(u.opens_since) : "the next app update"}.${u.searches_no_id_7 ? ` ${n(u.searches_no_id_7)} searches this week came from builds too old to count as users.` : ""}</p>`;
+}
+// A round number at or above x for the chart's top line (1, 2, 5 × 10ⁿ).
+function niceMax(x) {
+  const p = 10 ** Math.floor(Math.log10(x));
+  return [1, 2, 5, 10].map((m) => m * p).find((v) => v >= x);
+}
+// Hover / tap tooltips for anything with data-tip.
+const tipEl = Object.assign(document.createElement("div"), { id: "tip", role: "tooltip" });
+document.body.appendChild(tipEl);
+document.addEventListener("pointerover", (e) => {
+  const t = e.target.closest?.("[data-tip]");
+  if (!t) return (tipEl.style.display = "none");
+  tipEl.innerHTML = t.dataset.tip;
+  tipEl.style.display = "block";
+  const b = t.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  tipEl.style.left = `${Math.min(Math.max(8, b.left + b.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  tipEl.style.top = `${b.top - h - 8 < 8 ? b.bottom + 8 : b.top - h - 8}px`;
+});
+addEventListener("scroll", () => (tipEl.style.display = "none"), { passive: true });
 // Stores people asked for in the app ("Request a store"), newest first (store_requests_view). The tab shows how many are new.
 async function loadRequests(pass) {
   const el = document.getElementById("tab-requests");
