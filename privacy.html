@@ -25,7 +25,7 @@
 <p>If you use <em>Request a store</em>, we save the store's name, the town or ZIP code you type, anything you add in the optional note, and a rough spot (rounded to about 7 miles) or ZIP code of where the app was searching. We use it only to decide which stores to add. To spot repeat requests, a request keeps a scrambled form of the phone's random id mixed with the store's name, which can't be matched to anything else. Please don't put personal details in the note.</p>
 
 <h2>Alerts and notifications</h2>
-<p>If you set up a sale alert or ask to be told when your area is ready, the app sends your phone's push notification token (an address Apple gives the app for sending notifications) with what the alert is for: the cuts, an optional price limit, and a rough spot (about 7 miles) or ZIP code and distance. We keep alerts until you delete them in the app, along with a record of which sales we already told you about. "Tell me when ready" requests are deleted once you're notified, within two days. If notifications are turned off or the app is removed, Apple stops delivering them and we stop sending.</p>
+<p>If you set up a sale alert or ask to be told when your area is ready, the app sends your phone's push notification token (an address Apple or Google gives the app for sending notifications) with what the alert is for: the cuts, an optional price limit, and a rough spot (about 7 miles) or ZIP code and distance. We keep alerts until you delete them in the app, along with a record of which sales we already told you about. "Tell me when ready" requests are deleted once you're notified, within two days. If notifications are turned off or the app is removed, Apple or Google stops delivering them and we stop sending.</p>
 
 <h2>Optional account</h2>
 <p>If you sign up in <em>Account</em>, we keep your email address and send it a 6-digit code to sign in (no password). Your alerts are then saved to your account instead of the phone's notification token, so they work with notifications off and come back if you sign in on another phone. If notifications are on, we also keep that phone's push notification token with your account so its alerts reach it.</p>
@@ -37,7 +37,7 @@
 <h2>Services we use</h2>
 <ul>
 <li><strong>Supabase</strong> hosts the price database and the records above.</li>
-<li><strong>Expo</strong> delivers app updates and sends push notifications on our behalf (through Apple).</li>
+<li><strong>Expo</strong> delivers app updates and sends push notifications on our behalf (through Apple and Google).</li>
 <li><strong>Resend</strong> sends our emails (sign-in codes and the weekly email) if you have an account.</li>
 </ul>
 <p>These services process data only to provide those functions and may keep short-lived technical logs (such as IP addresses) for security and reliability.</p>
