@@ -78,6 +78,14 @@
     background: var(--bg); border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
   .ru-cities button { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; padding: 10px 12px; cursor: pointer; }
   .ru-cities button:hover { background: var(--card); }
+  /* Map tab */
+  .mapbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+  .mapbar select { font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); background: var(--card); color: var(--fg); max-width: 100%; }
+  #map-note { font-size: 14px; margin: 6px 0 10px; }
+  @media (prefers-color-scheme: dark) { #map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); } }
+  #map { height: min(70vh, 640px); border-radius: 12px; background: var(--card); }
+  #map .leaflet-popup-content { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 10px 14px; }
+  #map .leaflet-popup-content .sub { font-size: 13px; color: #5f6368; }
   /* Costs tab */
   .meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; margin: 8px 0 4px; }
   .meter span { display: block; height: 100%; border-radius: 4px; }
@@ -87,7 +95,7 @@
 <main>
 <header><img src="icon.png?v=2" alt=""><h1>Status</h1></header>
 <div id="usage"></div>
-<div class="tabs" id="tabs" hidden><button class="tab" data-tab="growth">Growth</button><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="roundup">Roundup</button><button class="tab" data-tab="requests" id="req-tab">Requests</button><button class="tab" data-tab="costs">Costs</button></div>
+<div class="tabs" id="tabs" hidden><button class="tab" data-tab="growth">Growth</button><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="map">Map</button><button class="tab" data-tab="roundup">Roundup</button><button class="tab" data-tab="requests" id="req-tab">Requests</button><button class="tab" data-tab="costs">Costs</button></div>
 <section id="tab-collection">
 <p class="muted" id="checked">Loading…</p>
 <div id="banner"></div>
@@ -97,6 +105,11 @@
 </section>
 <section id="tab-growth" hidden><p class="muted">Loading…</p></section>
 <section id="tab-hubs" hidden><p class="muted">Loading…</p></section>
+<section id="tab-map" hidden>
+  <div class="mapbar"><select id="map-chain" aria-label="Chain"></select><select id="map-area" aria-label="Area"></select></div>
+  <p class="muted" id="map-note">Loading…</p>
+  <div id="map"></div>
+</section>
 <section id="tab-roundup" hidden><p class="muted">Loading…</p></section>
 <section id="tab-requests" hidden><p class="muted">Loading…</p></section>
 <section id="tab-costs" hidden><p class="muted">Loading…</p></section>
@@ -206,6 +219,7 @@ async function load() {
     document.getElementById("tabs").hidden = false;
     loadUsage(pass);
     loadHubs(pass);
+    loadMap(pass);
     if (!ru.places.length) loadRoundup(pass);
     loadScout(pass);
     loadRequests(pass);
@@ -220,6 +234,7 @@ function showTab(name, remember = true) {
   for (const t of document.querySelectorAll(".tab")) t.classList.toggle("on", t.dataset.tab === name);
   for (const sct of document.querySelectorAll("section[id^=tab-]")) sct.hidden = sct.id !== "tab-" + name;
   if (remember) try { localStorage.setItem(TAB_KEY, name); } catch {}
+  if (name === "map") drawMap();
 }
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => showTab(t.dataset.tab)));
 showTab((() => { try { return localStorage.getItem(TAB_KEY) || "collection"; } catch { return "collection"; } })(), false);
@@ -278,6 +293,81 @@ async function loadHubs(pass) {
   } catch (e) {
     el.innerHTML = `<p class="muted">Couldn't load the hubs (${esc(e.message)}).</p>`;
   }
+}
+
+// Map: every store we've found, a dot in its chain's color (stores_map_view); a hollow dot has no current deals. Dashed
+// circles are the collection areas (gray: resting, not collected until someone searches there again). Leaflet and the
+// map tiles load only when the tab is first opened.
+var mapData = null, mapErr = null, mapView = null, mapDots = null; // var: the saved tab can be opened before this line runs
+async function loadMap(pass) {
+  try {
+    const r = await fetch(URL_.replace("store_health_view", "stores_map_view"), { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass }) });
+    if (!r.ok) throw new Error(r.status);
+    mapData = await r.json();
+  } catch (e) {
+    mapErr = e.message;
+  }
+  if (!document.getElementById("tab-map").hidden) drawMap();
+}
+var leafletLoad = null;
+const leaflet = () => (leafletLoad ||= new Promise((ok, fail) => {
+  const css = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" });
+  const js = Object.assign(document.createElement("script"), { src: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js", onload: ok, onerror: () => fail(new Error("map library didn't load")) });
+  document.head.append(css, js);
+}));
+const MAP_AREA_KEY = "statusMapArea", MAP_CHAIN_KEY = "statusMapChain";
+const mapPref = (k, v) => { try { return v === undefined ? localStorage.getItem(k) || "" : localStorage.setItem(k, v); } catch { return ""; } };
+async function drawMap() {
+  const note = document.getElementById("map-note");
+  if (mapErr) return (note.textContent = `Couldn't load the stores (${mapErr}).`);
+  if (!mapData) return (note.textContent = "Loading…");
+  try { await leaflet(); } catch (e) { return (note.textContent = `Couldn't load the map (${e.message}).`); }
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const chains = new Map(mapData.chains.map((c) => [c.key, c]));
+  const stores = mapData.stores.map(([chain, name, address, lat, lng, items]) => ({ chain, name, address, lat: +lat, lng: +lng, items }));
+  const hubs = [...mapData.hubs].sort((a, b) => b.active - a.active || a.name.localeCompare(b.name));
+  if (!mapView) {
+    mapView = L.map("map", { preferCanvas: true, worldCopyJump: true });
+    // OpenStreetMap's own tiles (free for light use like this page, with the credit shown); darkened in dark mode by CSS.
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(mapView);
+    for (const h of hubs)
+      L.circle([h.lat, h.lng], { radius: h.miles * 1609.34, color: h.active ? (dark ? "#ff8a80" : "#b3261e") : "#8a8f96", weight: 1.5, dashArray: "6 6", fill: false, interactive: false }).addTo(mapView);
+    mapDots = L.layerGroup().addTo(mapView);
+    // Chain and area pickers (each remembered on this device).
+    const count = (k) => stores.filter((s) => s.chain === k).length;
+    const chainSel = document.getElementById("map-chain");
+    chainSel.innerHTML = `<option value="">All chains</option>` + [...chains.values()].filter((c) => count(c.key)).map((c) => `<option value="${esc(c.key)}">${esc(c.label)} (${count(c.key)})</option>`).join("");
+    chainSel.value = chains.has(mapPref(MAP_CHAIN_KEY)) ? mapPref(MAP_CHAIN_KEY) : "";
+    chainSel.onchange = () => { mapPref(MAP_CHAIN_KEY, chainSel.value); dots(); };
+    const areaSel = document.getElementById("map-area");
+    areaSel.innerHTML = `<option value="">Everywhere</option>` + hubs.map((h, i) => `<option value="${i}">${esc(h.name)}${h.active ? "" : " (resting)"}</option>`).join("");
+    const area = () => {
+      const h = hubs[areaSel.value];
+      if (h) mapView.fitBounds(L.latLng(h.lat, h.lng).toBounds(h.miles * 2 * 1609.34));
+      else if (stores.length) mapView.fitBounds(L.latLngBounds(stores.map((s) => [s.lat, s.lng])), { padding: [20, 20] });
+      else mapView.setView([30.235, -92.268], 8);
+    };
+    areaSel.value = hubs[mapPref(MAP_AREA_KEY)] ? mapPref(MAP_AREA_KEY) : "";
+    areaSel.onchange = () => { mapPref(MAP_AREA_KEY, areaSel.value); area(); };
+    const dots = () => {
+      mapDots.clearLayers();
+      const shown = stores.filter((s) => !chainSel.value || s.chain === chainSel.value);
+      for (const s of shown) {
+        const c = chains.get(s.chain);
+        const color = (c && (dark ? c.dark : c.light)) || "#888";
+        L.circleMarker([s.lat, s.lng], { radius: 6, color, weight: 2, fillColor: color, fillOpacity: s.items ? 0.85 : 0 })
+          .bindPopup(`<strong>${esc(s.name)}</strong>${s.address ? `<br>${esc(s.address)}` : ""}<div class="sub">${esc(c?.label || s.chain)} · ${s.items ? `${s.items} current ${s.items === 1 ? "item" : "items"}` : "no current deals"}</div>`)
+          .addTo(mapDots);
+      }
+      const live = shown.filter((s) => s.items).length;
+      note.textContent = `${shown.length.toLocaleString()} ${shown.length === 1 ? "store" : "stores"}${chainSel.value ? "" : ` · ${new Set(shown.map((s) => s.chain)).size} chains`} · ${live.toLocaleString()} with current deals (hollow dot: none) · dashed circles: collection areas, gray when resting`;
+    };
+    dots();
+    area();
+  }
+  mapView.invalidateSize(); // the tab was hidden while the page laid out
 }
 
 // Roundup: this week's cheapest meat around a town, to post in local groups (roundup_view). Untick a row to leave it
