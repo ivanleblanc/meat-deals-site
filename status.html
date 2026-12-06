@@ -80,6 +80,7 @@
   .ru-cities button:hover { background: var(--card); }
   /* Map tab */
   .mapbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+  .mapbar[hidden] { display: none; }
   .mapbar select { font: inherit; font-size: 15px; padding: 7px 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent); background: var(--card); color: var(--fg); max-width: 100%; }
   #map-note { font-size: 14px; margin: 6px 0 10px; }
   @media (prefers-color-scheme: dark) { #map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); } }
@@ -106,7 +107,7 @@
 <section id="tab-growth" hidden><p class="muted">Loading…</p></section>
 <section id="tab-hubs" hidden><p class="muted">Loading…</p></section>
 <section id="tab-map" hidden>
-  <div class="mapbar"><select id="map-chain" aria-label="Chain"></select><select id="map-area" aria-label="Area"></select></div>
+  <div class="mapbar" id="map-bar" hidden><select id="map-chain" aria-label="Chain"></select><select id="map-area" aria-label="Area"></select></div>
   <p class="muted" id="map-note">Loading…</p>
   <div id="map"></div>
 </section>
@@ -366,6 +367,7 @@ async function drawMap() {
     };
     dots();
     area();
+    document.getElementById("map-bar").hidden = false;
   }
   mapView.invalidateSize(); // the tab was hidden while the page laid out
 }
