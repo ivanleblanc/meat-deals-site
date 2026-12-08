@@ -17,6 +17,8 @@
   @media (prefers-color-scheme: dark) { .banner.bad { background: #3a1513; color: #ffb4ab; } }
   h2 { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
   h2 small { font-size: 15px; font-weight: 500; color: var(--muted); }
+  h3 { font-size: 16px; margin: 18px 0 6px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+  h3 small { font-size: 13px; font-weight: 500; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; }
   td { padding: 9px 8px; border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); vertical-align: top; }
@@ -581,6 +583,7 @@ async function loadUsage(pass) {
     </div>`;
     renderGrowth(u);
     loadVersions(pass);
+    loadShares(pass);
   } catch {}
 }
 
@@ -613,6 +616,48 @@ async function loadVersions(pass) {
       <p class="sub">"Older build": versions before 1.3.3 (1.3.2 or earlier), which don't say their version.</p>`;
   } catch (e) {
     el.innerHTML = `<p class="muted">Couldn't load app versions (${esc(e.message)}).</p>`;
+  }
+}
+
+// Shares from the app's Share buttons (shares_view). iPhones say if a share was sent and to which app; Android doesn't,
+// so its shares count as sent. Cancelled iPhone shares are left out of the counts.
+const SHARE_APPS = { "com.apple.UIKit.activity.Message": "Messages", "com.apple.UIKit.activity.Mail": "Mail",
+  "com.apple.UIKit.activity.CopyToPasteboard": "Copied", "com.apple.UIKit.activity.AirDrop": "AirDrop",
+  "com.facebook.Facebook.ShareExtension": "Facebook", "com.facebook.Messenger.ShareExtension": "Messenger",
+  "net.whatsapp.WhatsApp.ShareExtension": "WhatsApp", android: "Android (app not reported)", unknown: "Unknown" };
+const shareApp = (a) => SHARE_APPS[a] || (a || "").split(".").filter((w) => !/^(com|net|org|ShareExtension|activity|UIKit)$/i.test(w)).slice(-2).join(" ") || a;
+async function loadShares(pass) {
+  const el = document.getElementById("shares");
+  if (!el) return;
+  try {
+    const r = await fetch(URL_.replace("store_health_view", "shares_view"), { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass }) });
+    if (!r.ok) throw new Error(r.status);
+    const v = await r.json();
+    const kind = (k) => (k === "group" ? "cut group" : "deal");
+    const tmax = Math.max(1, ...v.top.map((x) => x.shares));
+    const amax = Math.max(1, ...v.apps.map((x) => x.shares));
+    const when = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const how = (x) => x.outcome === "dismissed" ? `<span class="muted">cancelled</span>` : x.activity ? esc(shareApp(x.activity)) : x.platform === "android" ? "Android" : "–";
+    el.innerHTML = `
+      <h2>Shares <small>${n(v.shares_7)} this week · ${n(v.shares_1)} today · ${n(v.total)} in all</small></h2>
+      <p class="sub">${n(v.phones_30)} phones shared in the last 30 days${v.dismissed_30 ? ` · ${n(v.dismissed_30)} iPhone ${v.dismissed_30 === 1 ? "share" : "shares"} cancelled` : ""}.</p>
+      ${v.top.length ? `<h3>Most shared <small>last 30 days</small></h3>
+      <div class="scroll"><table><thead><tr><th>Item</th><th class="num">Shares</th><th class="num hide-sm">Phones</th></tr></thead><tbody>
+      ${v.top.map((x) => `<tr><td><strong>${esc(x.item || "–")}</strong> <span class="sub">${kind(x.kind)}</span></td>
+        <td class="num"><span class="vbar" style="--w:${(x.shares / tmax) * 100}%"></span>${n(x.shares)}</td><td class="num hide-sm">${n(x.phones)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <h3>Shared to <small>last 30 days</small></h3>
+      <div class="scroll"><table><tbody>
+      ${v.apps.map((x) => `<tr><td>${esc(shareApp(x.activity))}</td><td class="num"><span class="vbar" style="--w:${(x.shares / amax) * 100}%"></span>${n(x.shares)}</td></tr>`).join("")}
+      </tbody></table></div>` : ""}
+      <h3>Latest</h3>
+      <div class="scroll"><table><thead><tr><th>When</th><th>Item</th><th class="hide-sm">Store</th><th>Sent to</th></tr></thead><tbody>
+      ${v.recent.length ? v.recent.map((x) => `<tr><td class="sub">${when(x.at)}</td><td>${esc(x.item || "–")}${x.price ? ` <span class="sub">${esc(x.price)}</span>` : ""} <span class="sub">${kind(x.kind)}</span></td>
+        <td class="hide-sm">${esc(x.store || "–")}</td><td>${how(x)}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="muted">No shares yet. They're counted once the app update with the Share button reaches phones.</td></tr>`}
+      </tbody></table></div>`;
+  } catch (e) {
+    el.innerHTML = `<p class="muted">Couldn't load shares (${esc(e.message)}).</p>`;
   }
 }
 
@@ -708,6 +753,7 @@ function renderGrowth(u) {
     <p class="sub">Solid bars: more alerts than a 3-alert free plan would allow.</p>
 
     <div id="versions"></div>
+    <div id="shares"></div>
 
     <h2>Other</h2>
     <p class="sub">Phones used in the last 30 days: ${n(plat.ios)} iPhone · ${n(plat.android)} Android${plat.unknown ? ` · ${n(plat.unknown)} not reported yet (older app builds only send that when the app opens)` : ""}.
