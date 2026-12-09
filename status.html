@@ -386,12 +386,16 @@ const lowNote = (x) => x.low === "record" ? "lowest we've tracked" : x.low ? "ne
 const where = (x) => (x.city && x.city !== ru.city ? `${x.chain}, ${x.city}` : x.chain);
 // A price that needs a set pack ("5-lb pack only", ALDI ground beef chubs) says so, or the price looks wrong in the store.
 const whereFull = (x) => where(x) + (/pack only/i.test(x.size || "") ? ` · ${x.size}` : "");
+// When the price ends: "ends today" on its last day, else "ends Dec 16" (the viewer's local date). No date, no note.
+const endsNote = (x) => !x.ends_at ? "" : new Date(x.ends_at).toDateString() === new Date().toDateString() ? "ends today" : `ends ${day(x.ends_at)}`;
+const withEnds = (s, x) => s + (endsNote(x) ? ` · ${endsNote(x)}` : "");
 const weekOf = () => new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const picked = () => (ru.items || []).filter((x) => !ru.off.has(x.cut));
 
 function roundupText() {
   const lines = picked().map((x) => `${x.low ? "🔥 " : "• "}${x.label}: ${money(x.per_lb)}/lb at ${whereFull(x)}`
-    + (x.regular_per_lb ? ` (reg ${money(x.regular_per_lb)})` : "") + (x.low ? ` (${lowNote(x)})` : ""));
+    + (x.regular_per_lb ? ` (reg ${money(x.regular_per_lb)})` : "") + (x.low ? ` (${lowNote(x)})` : "")
+    + (endsNote(x) ? ` · ${endsNote(x)}` : ""));
   return `🥩 Cheapest meat near ${ru.city} this week (${weekOf()})\n\n${lines.join("\n")}\n\n`
     + `Prices from this week's store ads, within ${ru.miles} miles. 🔥 = at or near the lowest price we've tracked.\n`
     + `I made a free app that tracks these and alerts you when your cuts go on sale: meatdeals.app`;
@@ -417,7 +421,7 @@ async function roundupImage(withIcon = true) {
     const y = top + i * rh;
     if (i % 2) { g.fillStyle = "#f5f5f7"; g.fillRect(40, y, W - 80, rh); }
     g.fillStyle = "#1d1d1f"; g.font = `700 ${big}px ${F}`; g.fillText(x.label, 70, y + rh * 0.47);
-    g.fillStyle = "#5f6368"; g.font = `500 ${small}px ${F}`; g.fillText(whereFull(x), 70, y + rh * 0.84);
+    g.fillStyle = "#5f6368"; g.font = `500 ${small}px ${F}`; g.fillText(withEnds(whereFull(x), x), 70, y + rh * 0.84);
     g.textAlign = "right";
     g.fillStyle = x.low ? "#b3261e" : "#1d1d1f"; g.font = `800 ${big}px ${F}`; g.fillText(`${money(x.per_lb)}/lb`, W - 70, y + rh * 0.47);
     g.fillStyle = x.low ? "#b3261e" : "#5f6368"; g.font = `600 ${small}px ${F}`;
@@ -445,7 +449,7 @@ function renderRoundup() {
         <td><strong>${esc(x.label)}</strong>${x.low ? ` <span class="badge" style="color:#b3261e">🔥 ${lowNote(x)}</span>` : ""}
           <div class="why">${esc(x.name)}${x.size ? ` · ${esc(x.size)}` : ""}</div></td>
         <td class="num">${money(x.per_lb)}${x.regular_per_lb ? `<div class="sub">reg ${money(x.regular_per_lb)}</div>` : ""}</td>
-        <td>${esc(x.chain)}<div class="sub">${esc(x.city || "")} · ${x.miles} mi${x.ends_at ? ` · ends ${day(x.ends_at)}` : ""}</div></td></tr>`).join("")}
+        <td>${esc(x.chain)}<div class="sub">${esc(x.city || "")} · ${x.miles} mi${endsNote(x) ? ` · ${endsNote(x)}` : ""}</div></td></tr>`).join("")}
       </tbody></table>
       <p class="sub">Untick anything that looks wrong (a mislabeled item, an odd price); the text and image follow.</p>
       <h2>Post text</h2>
