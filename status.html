@@ -598,13 +598,14 @@ async function loadVersions(pass) {
     const vkey = (v) => v == null ? "" : v.split(".").map((d) => d.padStart(4, "0")).join(".");
     const merged = {};
     for (const x of await r.json()) {
+      if (x.platform === "web") continue; // web rows are our own testing, not real phones
       const k = `${x.version}|${x.platform}`;
       const m = merged[k] || (merged[k] = { version: x.version, platform: x.platform, phones_7: 0, phones_30: 0 });
       m.phones_7 += x.phones_7; m.phones_30 += x.phones_30;
     }
     const rows = Object.values(merged).sort((a, b) => vkey(b.version).localeCompare(vkey(a.version))
       || (a.platform || "").localeCompare(b.platform || "") || b.phones_7 - a.phones_7);
-    const plat = { ios: "iPhone", android: "Android", web: "Web" };
+    const plat = { ios: "iPhone", android: "Android" };
     const max = Math.max(1, ...rows.map((x) => x.phones_7));
     el.innerHTML = `
       <h2>App versions <small>phones used in the last 30 days</small></h2>
