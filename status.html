@@ -104,7 +104,7 @@
 <main>
 <header><img src="icon.png?v=2" alt=""><h1>Status</h1></header>
 <div id="usage"></div>
-<div class="tabs" id="tabs" hidden><button class="tab" data-tab="growth">Growth</button><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="map">Map</button><button class="tab" data-tab="roundup">Roundup</button><button class="tab" data-tab="requests" id="req-tab">Requests</button><button class="tab" data-tab="costs">Costs</button></div>
+<div class="tabs" id="tabs" hidden><button class="tab" data-tab="growth">Growth</button><button class="tab" data-tab="collection">Collection</button><button class="tab" data-tab="hubs">Hubs</button><button class="tab" data-tab="map">Map</button><button class="tab" data-tab="roundup">Roundup</button><button class="tab" data-tab="requests" id="req-tab">Requests</button><button class="tab" data-tab="sponsors">Sponsors</button><button class="tab" data-tab="costs">Costs</button></div>
 <section id="tab-collection">
 <p class="muted" id="checked">Loading…</p>
 <div id="banner"></div>
@@ -122,6 +122,7 @@
 </section>
 <section id="tab-roundup" hidden><p class="muted">Loading…</p></section>
 <section id="tab-requests" hidden><p class="muted">Loading…</p></section>
+<section id="tab-sponsors" hidden><p class="muted">Loading…</p></section>
 <section id="tab-costs" hidden><p class="muted">Loading…</p></section>
 <nav><a href="index.html">Meat Deals</a> · <a href="index.html#support">Support</a> · <a href="privacy.html">Privacy</a></nav>
 </main>
@@ -234,6 +235,7 @@ async function load() {
     loadScout(pass);
     loadRequests(pass);
     loadCosts(pass);
+    loadSponsors(pass);
   } catch (e) {
     document.getElementById("checked").textContent = `Couldn't load the status (${e.message}).`;
   }
@@ -277,6 +279,46 @@ async function loadCosts(pass) {
   } catch (e) {
     el.innerHTML = `<p class="muted">Couldn't load costs (${esc(e.message)}).</p>`;
   }
+}
+
+// Sponsors: local businesses shown as a "Sponsored" card above results near them (sponsors_view). Each with what the
+// card says, where/when it shows, and its numbers for the period: times shown, people (distinct phones), taps. These
+// are the numbers for the sponsor's monthly report. Sponsors are added in the database (meat_deals.sponsors).
+var sponsorDays = 30, sponsorPass = null;
+async function loadSponsors(pass = sponsorPass) {
+  sponsorPass = pass;
+  const el = document.getElementById("tab-sponsors");
+  let v;
+  try {
+    const r = await fetch(URL_.replace("store_health_view", "sponsors_view"), { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: pass, p_days: sponsorDays }) });
+    if (!r.ok) throw new Error(r.status);
+    v = await r.json();
+  } catch (e) {
+    return (el.innerHTML = `<p class="muted">Couldn't load sponsors (${esc(e.message)}).</p>`);
+  }
+  const n = (x) => (+x || 0).toLocaleString();
+  const mday = (d) => new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const pick = `<select aria-label="Period" onchange="sponsorDays=+this.value;loadSponsors()">${[7, 30, 90].map((d) => `<option value="${d}"${d === sponsorDays ? " selected" : ""}>Last ${d} days</option>`).join("")}</select>`;
+  const list = v.sponsors || [];
+  const status = (s) => s.live ? `<span class="badge" style="color:#2e9b57">live</span>` : !s.active ? `<span class="badge">off</span>`
+    : `<span class="badge">${s.ends && s.ends < new Date().toISOString().slice(0, 10) ? "ended" : "not started"}</span>`;
+  const target = (s) => [...(s.cuts || []), ...(s.words || []).map((w) => `“${w}”`)].join(", ") || "every search";
+  el.innerHTML = `<div style="margin:12px 0 4px">${pick}</div>
+    <p class="muted">Since ${mday(v.since)}. ${list.length ? "" : "No sponsors yet. Add one in the database (meat_deals.sponsors) or ask Claude."}</p>
+    ${list.map((s) => {
+      const taps = (+s.calls || 0) + (+s.directions || 0) + (+s.links || 0);
+      const rate = s.views ? ` · ${((taps / s.views) * 100).toFixed(1)}% tapped` : "";
+      return `<div class="sig" style="margin-top:12px"><div class="sig-top"><strong>${esc(s.name)}</strong>${status(s)}</div>
+        ${s.headline ? `<div>${esc(s.headline)}</div>` : ""}
+        <div class="sig-val"><span class="big">${n(s.views)}</span> <span class="sub">times shown · ${n(s.people)} people${rate}</span></div>
+        <div class="sub">Taps: ${n(s.calls)} call · ${n(s.directions)} directions · ${n(s.links)} website</div>
+        <div class="sub">Within ${Math.round(s.miles)} mi · shows for ${esc(target(s))} · ${mday(s.starts)}${s.ends ? ` to ${mday(s.ends)}` : " onward"}</div>
+        ${s.note ? `<div class="sub">Note: ${esc(s.note)}</div>` : ""}
+        ${(s.days || []).length ? `<details><summary class="sub">By day</summary><table><thead><tr><th>Day</th><th class="num">Shown</th><th class="num">People</th><th class="num">Call</th><th class="num">Directions</th><th class="num">Website</th></tr></thead><tbody>
+          ${s.days.slice().reverse().map((d) => `<tr><td>${mday(d.day)}</td><td class="num">${n(d.views)}</td><td class="num">${n(d.people)}</td><td class="num">${n(d.calls)}</td><td class="num">${n(d.directions)}</td><td class="num">${n(d.links)}</td></tr>`).join("")}
+          </tbody></table></details>` : ""}
+      </div>`;
+    }).join("")}`;
 }
 
 // Hubs: the areas the server collects, newest first (hubs_view).
