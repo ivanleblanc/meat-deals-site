@@ -91,6 +91,10 @@
   #map { height: min(70vh, 640px); border-radius: 12px; background: var(--card); }
   #map .leaflet-popup-content { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 10px 14px; }
   #map .leaflet-popup-content .sub { font-size: 13px; color: #5f6368; }
+  #search-areas table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; }
+  #search-areas th, #search-areas td { text-align: left; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); }
+  #search-areas td.n, #search-areas th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  #search-areas .few { color: var(--chart); font-weight: 600; }
   /* Costs tab */
   .meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; margin: 8px 0 4px; }
   .meter span { display: block; height: 100%; border-radius: 4px; }
@@ -111,9 +115,10 @@
 <section id="tab-growth" hidden><p class="muted">Loading…</p></section>
 <section id="tab-hubs" hidden><p class="muted">Loading…</p></section>
 <section id="tab-map" hidden>
-  <div class="mapbar" id="map-bar" hidden><select id="map-chain" aria-label="Chain"></select><select id="map-area" aria-label="Area"></select></div>
+  <div class="mapbar" id="map-bar" hidden><select id="map-chain" aria-label="Chain"></select><select id="map-area" aria-label="Area"></select><select id="map-search" aria-label="Searches"><option value="0">Searches: off</option><option value="7">Searches: last 7 days</option><option value="30">Searches: last 30 days</option></select></div>
   <p class="muted" id="map-note">Loading…</p>
   <div id="map"></div>
+  <div id="search-areas"></div>
 </section>
 <section id="tab-roundup" hidden><p class="muted">Loading…</p></section>
 <section id="tab-requests" hidden><p class="muted">Loading…</p></section>
@@ -320,7 +325,7 @@ const leaflet = () => (leafletLoad ||= new Promise((ok, fail) => {
   const js = Object.assign(document.createElement("script"), { src: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js", onload: ok, onerror: () => fail(new Error("map library didn't load")) });
   document.head.append(css, js);
 }));
-const MAP_AREA_KEY = "statusMapArea", MAP_CHAIN_KEY = "statusMapChain";
+const MAP_AREA_KEY = "statusMapArea", MAP_CHAIN_KEY = "statusMapChain", MAP_SEARCH_KEY = "statusMapSearch";
 const mapPref = (k, v) => { try { return v === undefined ? localStorage.getItem(k) || "" : localStorage.setItem(k, v); } catch { return ""; } };
 async function drawMap() {
   const note = document.getElementById("map-note");
@@ -371,9 +376,52 @@ async function drawMap() {
     };
     dots();
     area();
+    const searchSel = document.getElementById("map-search");
+    searchSel.value = ["0", "7", "30"].includes(mapPref(MAP_SEARCH_KEY)) ? mapPref(MAP_SEARCH_KEY) : "0";
+    searchSel.onchange = () => { mapPref(MAP_SEARCH_KEY, searchSel.value); loadSearchAreas(); };
+    loadSearchAreas();
     document.getElementById("map-bar").hidden = false;
   }
   mapView.invalidateSize(); // the tab was hidden while the page laid out
+}
+
+// Searches on the Map tab (search_areas_view): where people search, counted per rough area (~7 miles) per day with no
+// phone id, drawn as circles sized by searches over the store dots, and a table of the areas with the stores and
+// chains within reach. An area with many searches and few stores nearby (red) is where more stores would help.
+var searchLayer = null;
+const FEW_STORES = 5; // fewer stores than this within 15 miles: flagged
+async function loadSearchAreas() {
+  const days = +document.getElementById("map-search").value;
+  const box = document.getElementById("search-areas");
+  if (searchLayer) searchLayer.clearLayers();
+  if (!days) return (box.innerHTML = "");
+  box.innerHTML = `<p class="muted">Loading searches…</p>`;
+  let data;
+  try {
+    const r = await fetch(URL_.replace("store_health_view", "search_areas_view"), { method: "POST", headers: { apikey: KEY, "Content-Profile": "meat_deals", "Content-Type": "application/json" }, body: JSON.stringify({ p_pass: getPass(), p_days: days }) });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+  } catch (e) {
+    return (box.innerHTML = `<p class="muted">Couldn't load the searches (${esc(e.message)}).</p>`);
+  }
+  const areas = data.areas || [];
+  const since = data.since ? new Date(data.since + "T12:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
+  if (!areas.length) return (box.innerHTML = `<p class="muted">No searches counted yet${since ? "" : " (counting started Dec 10, 2026)"}.</p>`);
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const color = dark ? "#7aa7ff" : "#1a5fd1";
+  searchLayer ||= L.layerGroup().addTo(mapView);
+  const top = Math.max(...areas.map((a) => a.searches));
+  for (const a of areas) {
+    const few = a.stores_15 < FEW_STORES;
+    L.circleMarker([a.lat, a.lng], { radius: 6 + 22 * Math.sqrt(a.searches / top), color: few ? (dark ? "#ff8a80" : "#b3261e") : color, weight: 1.5, fillColor: few ? (dark ? "#ff8a80" : "#b3261e") : color, fillOpacity: 0.25 })
+      .bindPopup(`<strong>${esc(a.town || "Area")}</strong> · ${a.searches.toLocaleString()} ${a.searches === 1 ? "search" : "searches"}<div class="sub">usually within ${a.avg_miles} mi · ${a.stores_15} stores within 15 mi · ${a.stores_25} within 25 mi (${a.chains_25} chains)</div>`)
+      .addTo(searchLayer);
+  }
+  const total = areas.reduce((n, a) => n + a.searches, 0);
+  box.innerHTML = `<p class="muted">${total.toLocaleString()} searches from ${areas.length} ${areas.length === 1 ? "area" : "areas"} in the last ${days} days${since ? ` (counted since ${since})` : ""}. Circles: searches per ~7-mile area; red: fewer than ${FEW_STORES} stores within 15 miles.</p>
+    <table><thead><tr><th>Area</th><th class="n">Searches</th><th class="n">Usual distance</th><th class="n">Stores ≤15 mi</th><th class="n">Stores ≤25 mi</th><th class="n">Chains ≤25 mi</th></tr></thead><tbody>
+    ${areas.slice(0, 40).map((a) => `<tr><td>${esc(a.town || `${a.lat}, ${a.lng}`)}</td><td class="n">${a.searches.toLocaleString()}</td><td class="n">${a.avg_miles} mi</td><td class="n${a.stores_15 < FEW_STORES ? " few" : ""}">${a.stores_15}</td><td class="n">${a.stores_25}</td><td class="n">${a.chains_25}</td></tr>`).join("")}
+    </tbody></table>`;
 }
 
 // Roundup: this week's cheapest meat around a town, to post in local groups (roundup_view). Untick a row to leave it
