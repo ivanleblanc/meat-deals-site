@@ -714,12 +714,15 @@ async function loadVersions(pass) {
   }
 }
 
-// Shares from the app's Share buttons (shares_view). iPhones say if a share was sent and to which app; Android doesn't,
-// so its shares count as sent. Cancelled iPhone shares are left out of the counts.
+// Shares from the app's Share buttons (shares_view). iPhones say if a share was sent and to which app, or that the sheet
+// was closed without picking one ("cancelled"); if they pick an app and back out, iOS says nothing ("didn't finish").
+// Android doesn't say, so its shares count as sent; web shares only report once sent. Cancelled shares are left out of
+// the counts. Each share since Dec 9 carries a d.meatdeals.app link: "previewed" = a message app fetched it to draw the
+// card (it went into a message), "opened" = someone tapped it (counted from Dec 10).
 const SHARE_APPS = { "com.apple.UIKit.activity.Message": "Messages", "com.apple.UIKit.activity.Mail": "Mail",
   "com.apple.UIKit.activity.CopyToPasteboard": "Copied", "com.apple.UIKit.activity.AirDrop": "AirDrop",
   "com.facebook.Facebook.ShareExtension": "Facebook", "com.facebook.Messenger.ShareExtension": "Messenger",
-  "net.whatsapp.WhatsApp.ShareExtension": "WhatsApp", android: "Android (app not reported)", unknown: "Unknown" };
+  "net.whatsapp.WhatsApp.ShareExtension": "WhatsApp", android: "Android (app not reported)", web: "Web (app not reported)", unknown: "Unknown" };
 const shareApp = (a) => SHARE_APPS[a] || (a || "").split(".").filter((w) => !/^(com|net|org|ShareExtension|activity|UIKit)$/i.test(w)).slice(-2).join(" ") || a;
 async function loadShares(pass) {
   const el = document.getElementById("shares");
@@ -732,10 +735,14 @@ async function loadShares(pass) {
     const tmax = Math.max(1, ...v.top.map((x) => x.shares));
     const amax = Math.max(1, ...v.apps.map((x) => x.shares));
     const when = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-    const how = (x) => x.outcome === "dismissed" ? `<span class="muted">cancelled</span>` : x.activity ? esc(shareApp(x.activity)) : x.platform === "android" ? "Android" : "–";
+    const how = (x) => x.outcome === "dismissed" ? `<span class="muted">cancelled</span>`
+      : x.outcome === "unfinished" ? `<span class="muted" title="Tapped Share and the link was made, but the share never reported back (iPhone: picked an app, then backed out)">didn't finish</span>`
+      : x.activity ? esc(shareApp(x.activity)) : x.platform === "android" ? "Android" : x.platform === "web" ? "Web" : "–";
+    const link = (x) => !x.link ? `<span class="muted">–</span>` : x.opens ? `opened${x.opens > 1 ? ` ×${n(x.opens)}` : ""}` : x.previews ? "previewed" : `<span class="muted">not yet</span>`;
     el.innerHTML = `
       <h2>Shares <small>${n(v.shares_7)} this week · ${n(v.shares_1)} today · ${n(v.total)} in all</small></h2>
       <p class="sub">${n(v.phones_30)} phones shared in the last 30 days${v.dismissed_30 ? ` · ${n(v.dismissed_30)} iPhone ${v.dismissed_30 === 1 ? "share" : "shares"} cancelled` : ""}.</p>
+      ${v.links_30 != null ? `<p class="sub">Links: ${n(v.links_30)} made (one per Share tap) · ${n(v.previewed_30)} previewed in a message · ${n(v.opened_30)} opened${v.opens_30 > v.opened_30 ? ` (${n(v.opens_30)} opens)` : ""}, last 30 days. Opens counted from Dec 10.</p>` : ""}
       ${v.top.length ? `<h3>Most shared <small>last 30 days</small></h3>
       <div class="scroll"><table><thead><tr><th>Item</th><th class="num">Shares</th><th class="num hide-sm">Phones</th></tr></thead><tbody>
       ${v.top.map((x) => `<tr><td><strong>${esc(x.item || "–")}</strong> <span class="sub">${kind(x.kind)}</span></td>
@@ -746,10 +753,10 @@ async function loadShares(pass) {
       ${v.apps.map((x) => `<tr><td>${esc(shareApp(x.activity))}</td><td class="num"><span class="vbar" style="--w:${(x.shares / amax) * 100}%"></span>${n(x.shares)}</td></tr>`).join("")}
       </tbody></table></div>` : ""}
       <h3>Latest</h3>
-      <div class="scroll"><table><thead><tr><th>When</th><th>Item</th><th class="hide-sm">Store</th><th>Sent to</th></tr></thead><tbody>
+      <div class="scroll"><table><thead><tr><th>When</th><th>Item</th><th class="hide-sm">Store</th><th>Sent to</th><th>Link</th></tr></thead><tbody>
       ${v.recent.length ? v.recent.map((x) => `<tr><td class="sub">${when(x.at)}</td><td>${esc(x.item || "–")}${x.price ? ` <span class="sub">${esc(x.price)}</span>` : ""} <span class="sub">${kind(x.kind)}</span></td>
-        <td class="hide-sm">${esc(x.store || "–")}</td><td>${how(x)}</td></tr>`).join("")
-        : `<tr><td colspan="4" class="muted">No shares yet. They're counted once the app update with the Share button reaches phones.</td></tr>`}
+        <td class="hide-sm">${esc(x.store || "–")}</td><td>${how(x)}</td><td>${link(x)}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="muted">No shares yet. They're counted once the app update with the Share button reaches phones.</td></tr>`}
       </tbody></table></div>`;
   } catch (e) {
     el.innerHTML = `<p class="muted">Couldn't load shares (${esc(e.message)}).</p>`;
