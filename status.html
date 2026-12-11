@@ -680,7 +680,7 @@ async function loadUsage(pass) {
     document.getElementById("usage").innerHTML = `<div class="tiles">
       ${tile("Weekly users", n(u.users_7), `${n(u.new_7)} new · ${n(u.users_1)} today`)}
       ${tile("Searches", n(u.searches_7), `last 7 days · ${n(u.searches_1)} today`)}
-      ${tile("Alerts", n(u.alerts), `on ${n(u.alert_phones)} phones · ${n(u.alerts_sent_7)} sent this week`)}
+      ${tile("Alerts", n(u.alerts), `on ${n(u.alert_phones)} phones · ${u.pushes_since ? `${n(u.pushes_7)} notifications` : `${n(u.alerts_sent_7)} sale items`} sent this week`)}
       ${tile("Accounts", n(u.accounts), `${n(u.accounts_new_7)} new · ${n(u.accounts_weekly_email)} get the email`)}
     </div>`;
     renderGrowth(u);
@@ -786,11 +786,10 @@ function renderGrowth(u) {
   const el = document.getElementById("tab-growth");
   const today = new Date().toISOString().slice(0, 10); // the database counts days in UTC
   const cohorts = u.cohorts || [];
-  // Week-4 retention: all cohorts old enough, weighted by size.
-  const ready = cohorts.filter((c) => c.w4 != null && c.size);
-  const w4 = ready.length ? ready.reduce((s, c) => s + c.w4, 0) / ready.reduce((s, c) => s + c.size, 0) : null;
-  const w1c = cohorts.filter((c) => c.w1 != null && c.size);
-  const w1 = w1c.length ? w1c.reduce((s, c) => s + c.w1, 0) / w1c.reduce((s, c) => s + c.size, 0) : null;
+  // Week-4 retention: all cohorts old enough, weighted by size. "Kept" (kN) = used the app any time that week, or holds an
+  // alert that's on (a deals app gets checked once a week, or not at all while alerts do the watching).
+  const kept = (k) => { const r = cohorts.filter((c) => c[k] != null && c.size); return r.length ? r.reduce((s, c) => s + c[k], 0) / r.reduce((s, c) => s + c.size, 0) : null; };
+  const w4 = kept("k4") ?? kept("w4"), w1 = kept("k1") ?? kept("w1");
   const firstW4 = cohorts.length ? plusDays(cohorts[0].week, 35) : null;
   const per = u.alerts_per_owner || {};
   const owners = Object.values(per).reduce((s, x) => s + x, 0);
@@ -799,10 +798,10 @@ function renderGrowth(u) {
   const signals = [
     { name: "Weekly users", value: n(u.users_7), goal: n(GOALS.weeklyUsers), frac: u.users_7 / GOALS.weeklyUsers,
       state: u.users_7 >= GOALS.weeklyUsers ? "ok" : "warn", note: "Phones that searched or opened the app in the last 7 days." },
-    { name: "Still using it at week 4", value: w4 == null ? "–" : pct(w4), goal: pct(GOALS.week4), frac: w4 == null ? 0 : w4 / GOALS.week4,
+    { name: "Still with us at week 4", value: w4 == null ? "–" : pct(w4), goal: pct(GOALS.week4), frac: w4 == null ? 0 : w4 / GOALS.week4,
       state: w4 == null ? "none" : w4 >= GOALS.week4 ? "ok" : "warn",
       note: w4 == null ? `First reading ${firstW4 ? shortDay(firstW4) : "after a few weeks"}.${w1 != null ? ` Back the next week so far: ${pct(w1)}.` : ""}`
-        : `Of phones first seen 4+ weeks ago, the share that used the app in their 4th week after.${w1 != null ? ` Week 1: ${pct(w1)}.` : ""}` },
+        : `Of phones first seen 4+ weeks ago, the share that used the app in their 4th week after or still have an alert on.${w1 != null ? ` Week 1: ${pct(w1)}.` : ""}` },
     { name: "Want more than a free plan", value: n(heavy), goal: n(GOALS.heavyAlerts), frac: heavy / GOALS.heavyAlerts,
       state: heavy >= GOALS.heavyAlerts ? "ok" : "warn", note: `Phones or accounts with 4+ alerts (more than a 3-alert free plan would allow)${owners ? `: ${pct(heavy / owners)} of everyone with alerts` : ""}.` },
     { name: "Email sign-ups", value: n(u.accounts), goal: n(GOALS.accounts), frac: u.accounts / GOALS.accounts,
@@ -826,10 +825,11 @@ function renderGrowth(u) {
   // Weekly users and retention by the week a phone was first seen.
   const weeks = u.weeks || [];
   const cell = (c, k) => {
-    const v = c[k];
+    const v = c["k" + k.slice(1)] ?? c[k], came = c[k];
     if (v == null) return `<td class="num ret na">–</td>`;
     const f = c.size ? v / c.size : 0;
-    return `<td class="num ret" style="--f:${Math.round(6 + f * 49)}%" data-tip="${esc(`<strong>Week of ${shortDay(c.week)}</strong><br>${n(v)} of ${n(c.size)} came back in week ${k.slice(1)}`)}">${pct(f)}</td>`;
+    const extra = v > came ? `<br>${n(came)} used the app, ${n(v - came)} more have an alert on` : "";
+    return `<td class="num ret" style="--f:${Math.round(6 + f * 49)}%" data-tip="${esc(`<strong>Week of ${shortDay(c.week)}</strong><br>${n(v)} of ${n(c.size)} still with us in week ${k.slice(1)}${extra}`)}">${pct(f)}</td>`;
   };
   const wk = new Map(weeks.map((w) => [w.week, w]));
 
@@ -855,7 +855,16 @@ function renderGrowth(u) {
       ${cell(c, "w1")}${cell(c, "w2")}${cell(c, "w3")}${cell(c, "w4")}<td class="num hide-sm">${n(wk.get(c.week)?.users)}</td></tr>`).join("")
       : `<tr><td colspan="7" class="muted">No phones counted yet.</td></tr>`}
     </tbody></table></div>
-    <p class="sub">Weeks start Monday. "Week 1" is the share of that week's new phones that used the app again the following week; "–" means that week hasn't come yet.</p>
+    <p class="sub">Weeks start Monday. "Week 1" is the share of that week's new phones that used the app again any time the following week, or still have an alert on; "–" means that week hasn't come yet. Alerts count once the phone runs an app update that links them (from Dec 11).</p>
+
+    <h2>Alerts at work <small>last 7 days${u.pushes_since ? ` · counted since ${shortDay(u.pushes_since)}` : ""}</small></h2>
+    ${u.pushes_since || u.taps_since ? `<div class="tiles">
+      <div class="tile"><div class="k">Notifications sent</div><div class="v">${n(u.pushes_7)}</div><div class="sub">to ${n(u.push_owners_7)} phones or accounts${u.pushes_failed_7 ? ` · ${n(u.pushes_failed_7)} didn't go through` : ""}</div></div>
+      <div class="tile"><div class="k">Tapped</div><div class="v">${u.pushes_7 ? pct(Math.min(1, (u.taps_of_pushes_7 || 0) / u.pushes_7)) : "–"}</div><div class="sub">${n(u.taps_7)} taps on ${n(u.tap_phones_7)} phones</div></div>
+      <div class="tile"><div class="k">Phones kept by alerts</div><div class="v">${n(u.linked_phones)}</div><div class="sub">app phones linked to alerts that are on</div></div>
+    </div>
+    <p class="sub">Tapped: share of this week's notifications opened (taps count once the phone has the app update that reports them).</p>`
+      : `<p class="muted">Counting starts with the next alerts sent.</p>`}
 
     <h2>Alerts per person <small>${n(owners)} phones or accounts with alerts</small></h2>
     <div class="hbars">${buckets.map((b) => `<div class="hrow${b === "4-5" || b === "6+" ? " heavy" : ""}" data-tip="${esc(`<strong>${b} ${b === "1" ? "alert" : "alerts"}</strong><br>${n(per[b])} phones or accounts`)}">
