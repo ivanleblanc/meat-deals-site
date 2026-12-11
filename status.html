@@ -390,8 +390,8 @@ async function drawMap() {
     // Chain and area pickers (each remembered on this device).
     const count = (k) => stores.filter((s) => s.chain === k).length;
     const chainSel = document.getElementById("map-chain");
-    chainSel.innerHTML = `<option value="">All chains</option>` + [...chains.values()].filter((c) => count(c.key)).map((c) => `<option value="${esc(c.key)}">${esc(c.label)} (${count(c.key)})</option>`).join("");
-    chainSel.value = chains.has(mapPref(MAP_CHAIN_KEY)) ? mapPref(MAP_CHAIN_KEY) : "";
+    chainSel.innerHTML = `<option value="">All chains</option><option value="none">No stores (searches only)</option>` + [...chains.values()].filter((c) => count(c.key)).map((c) => `<option value="${esc(c.key)}">${esc(c.label)} (${count(c.key)})</option>`).join("");
+    chainSel.value = chains.has(mapPref(MAP_CHAIN_KEY)) || mapPref(MAP_CHAIN_KEY) === "none" ? mapPref(MAP_CHAIN_KEY) : "";
     chainSel.onchange = () => { mapPref(MAP_CHAIN_KEY, chainSel.value); dots(); };
     const areaSel = document.getElementById("map-area");
     areaSel.innerHTML = `<option value="">Everywhere</option>` + hubs.map((h, i) => `<option value="${i}">${esc(h.name)}${h.active ? "" : " (resting)"}</option>`).join("");
@@ -405,6 +405,7 @@ async function drawMap() {
     areaSel.onchange = () => { mapPref(MAP_AREA_KEY, areaSel.value); area(); };
     const dots = () => {
       mapDots.clearLayers();
+      if (chainSel.value === "none") return (note.textContent = "Stores hidden · dashed circles: collection areas, gray when resting");
       const shown = stores.filter((s) => !chainSel.value || s.chain === chainSel.value);
       for (const s of shown) {
         const c = chains.get(s.chain);
