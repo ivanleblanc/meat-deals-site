@@ -384,13 +384,13 @@ async function drawMap() {
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(mapView);
-    for (const h of hubs)
-      L.circle([h.lat, h.lng], { radius: h.miles * 1609.34, color: h.active ? (dark ? "#ff8a80" : "#b3261e") : "#8a8f96", weight: 1.5, dashArray: "6 6", fill: false, interactive: false }).addTo(mapView);
+    const hubRings = L.layerGroup(hubs.map((h) =>
+      L.circle([h.lat, h.lng], { radius: h.miles * 1609.34, color: h.active ? (dark ? "#ff8a80" : "#b3261e") : "#8a8f96", weight: 1.5, dashArray: "6 6", fill: false, interactive: false })));
     mapDots = L.layerGroup().addTo(mapView);
     // Chain and area pickers (each remembered on this device).
     const count = (k) => stores.filter((s) => s.chain === k).length;
     const chainSel = document.getElementById("map-chain");
-    chainSel.innerHTML = `<option value="">All chains</option><option value="none">No stores (searches only)</option>` + [...chains.values()].filter((c) => count(c.key)).map((c) => `<option value="${esc(c.key)}">${esc(c.label)} (${count(c.key)})</option>`).join("");
+    chainSel.innerHTML = `<option value="">All chains</option><option value="none">Searches only (no stores or areas)</option>` + [...chains.values()].filter((c) => count(c.key)).map((c) => `<option value="${esc(c.key)}">${esc(c.label)} (${count(c.key)})</option>`).join("");
     chainSel.value = chains.has(mapPref(MAP_CHAIN_KEY)) || mapPref(MAP_CHAIN_KEY) === "none" ? mapPref(MAP_CHAIN_KEY) : "";
     chainSel.onchange = () => { mapPref(MAP_CHAIN_KEY, chainSel.value); dots(); };
     const areaSel = document.getElementById("map-area");
@@ -405,7 +405,8 @@ async function drawMap() {
     areaSel.onchange = () => { mapPref(MAP_AREA_KEY, areaSel.value); area(); };
     const dots = () => {
       mapDots.clearLayers();
-      if (chainSel.value === "none") return (note.textContent = "Stores hidden · dashed circles: collection areas, gray when resting");
+      if (chainSel.value === "none") { hubRings.remove(); return (note.textContent = "Stores and collection areas hidden"); }
+      hubRings.addTo(mapView);
       const shown = stores.filter((s) => !chainSel.value || s.chain === chainSel.value);
       for (const s of shown) {
         const c = chains.get(s.chain);
