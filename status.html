@@ -396,23 +396,23 @@ async function drawMap() {
     // Chain and area pickers (each remembered on this device).
     const count = (k) => stores.filter((s) => s.chain === k).length;
     const chainSel = document.getElementById("map-chain");
-    chainSel.innerHTML = `<option value="">All chains</option><option value="none">Searches only (no stores or areas)</option>` + [...chains.values()].filter((c) => count(c.key)).map((c) => `<option value="${esc(c.key)}">${esc(c.label)} (${count(c.key)})</option>`).join("");
+    chainSel.innerHTML = `<option value="">All chains</option><option value="none">No stores</option>` + [...chains.values()].filter((c) => count(c.key)).map((c) => `<option value="${esc(c.key)}">${esc(c.label)} (${count(c.key)})</option>`).join("");
     chainSel.value = chains.has(mapPref(MAP_CHAIN_KEY)) || mapPref(MAP_CHAIN_KEY) === "none" ? mapPref(MAP_CHAIN_KEY) : "";
     chainSel.onchange = () => { mapPref(MAP_CHAIN_KEY, chainSel.value); dots(); };
     const areaSel = document.getElementById("map-area");
-    areaSel.innerHTML = `<option value="">Everywhere</option>` + hubs.map((h, i) => `<option value="${i}">${esc(h.name)}${h.active ? "" : " (resting)"}</option>`).join("");
+    areaSel.innerHTML = `<option value="">Everywhere</option><option value="hide">Everywhere, no collection areas</option>` + hubs.map((h, i) => `<option value="${i}">${esc(h.name)}${h.active ? "" : " (resting)"}</option>`).join("");
     const area = () => {
+      if (areaSel.value === "hide") hubRings.remove(); else hubRings.addTo(mapView);
       const h = hubs[areaSel.value];
       if (h) mapView.fitBounds(L.latLng(h.lat, h.lng).toBounds(h.miles * 2 * 1609.34));
       else if (stores.length) mapView.fitBounds(L.latLngBounds(stores.map((s) => [s.lat, s.lng])), { padding: [20, 20] });
       else mapView.setView([30.235, -92.268], 8);
     };
-    areaSel.value = hubs[mapPref(MAP_AREA_KEY)] ? mapPref(MAP_AREA_KEY) : "";
+    areaSel.value = hubs[mapPref(MAP_AREA_KEY)] || mapPref(MAP_AREA_KEY) === "hide" ? mapPref(MAP_AREA_KEY) : "";
     areaSel.onchange = () => { mapPref(MAP_AREA_KEY, areaSel.value); area(); };
     const dots = () => {
       mapDots.clearLayers();
-      if (chainSel.value === "none") { hubRings.remove(); return (note.textContent = "Stores and collection areas hidden"); }
-      hubRings.addTo(mapView);
+      if (chainSel.value === "none") return (note.textContent = "Stores hidden");
       const shown = stores.filter((s) => !chainSel.value || s.chain === chainSel.value);
       for (const s of shown) {
         const c = chains.get(s.chain);
