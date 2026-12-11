@@ -499,35 +499,83 @@ function roundupText() {
     + `I made a free app that tracks these and alerts you when your cuts go on sale: meatdeals.app`;
 }
 
-// A 1080×1350 picture of the list (fits Facebook, Instagram and Nextdoor posts).
+// What kind of item the price is for, from the ad's name and size: "bone-in, whole", "family pack", "USDA Choice".
+// The cheap prices are often for the whole cut or a big pack, and the picture says so (the store's ad does too).
+function itemNotes(x) {
+  const s = `${x.name || ""} ${x.size || ""}`.toLowerCase(), q = [];
+  if (/usda prime/.test(s)) q.push("USDA Prime"); else if (/usda choice/.test(s)) q.push("USDA Choice");
+  if (/boneless,? skinless/.test(s)) q.push("boneless, skinless");
+  else if (/bone[- ]?in/.test(s)) q.push("bone-in");
+  else if (/boneless/.test(s)) q.push("boneless");
+  if (/sold whole|whole in the bag/.test(s)) q.push("whole");
+  if (/family pack/.test(s)) q.push("family pack"); else if (/value pack|super pack/.test(s)) q.push("value pack");
+  if (/pack only/.test(s)) q.push(x.size);
+  if (/frozen/.test(s)) q.push("frozen");
+  return q.join(", ");
+}
+// "Dec 15" or "Dec 14–15": when this week's prices end (the header), from the picked rows' end dates.
+function endsRange(rows) {
+  const ds = rows.map((x) => x.ends_at && new Date(x.ends_at)).filter(Boolean).sort((a, b) => a - b);
+  if (!ds.length) return "";
+  const [a, b] = [ds[0], ds[ds.length - 1]], md = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (a.toDateString() === b.toDateString()) return md(a);
+  return a.getMonth() === b.getMonth() ? `${md(a)}–${b.getDate()}` : `${md(a)} – ${md(b)}`;
+}
+
+// A 1080×1350 picture of the list (fits Facebook, Instagram and Nextdoor posts, and feed ads): red header with the
+// icon, one row per cut (name; store and what kind of item; price in red; 🔥 note under it), and a "Free app" button.
 async function roundupImage(withIcon = true) {
-  const W = 1080, H = 1350, c = document.createElement("canvas");
+  const W = 1080, H = 1350, RED = "#b3261e", c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d"), F = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  // Largest size (down to min) at which the text fits in width; at the smallest, cut it with "…".
+  const fit = (text, weight, size, min, width) => {
+    for (; size > min; size--) { g.font = `${weight} ${size}px ${F}`; if (g.measureText(text).width <= width) return text; }
+    g.font = `${weight} ${min}px ${F}`;
+    while (text.length > 1 && g.measureText(text + "…").width > width) text = text.slice(0, -1);
+    return g.measureText(text).width <= width ? text : text + "…";
+  };
   const rows = picked();
   g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
-  g.fillStyle = "#b3261e"; g.fillRect(0, 0, W, 230);
+  g.fillStyle = RED; g.fillRect(0, 0, W, 274);
   const icon = !withIcon ? null : await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = "icon.png?v=2"; });
-  if (icon) { g.save(); g.beginPath(); g.roundRect(60, 55, 120, 120, 26); g.clip(); g.drawImage(icon, 60, 55, 120, 120); g.restore(); }
-  const tx = icon ? 210 : 60;
-  g.fillStyle = "#ffffff"; g.font = `800 60px ${F}`; g.fillText(`Cheapest meat near`, tx, 112);
-  g.fillText(ru.city, tx, 180);
-  g.font = `500 30px ${F}`; g.globalAlpha = 0.85; g.textAlign = "right"; g.fillText(`Week of ${weekOf()}`, W - 60, 112); g.globalAlpha = 1; g.textAlign = "left";
-  const top = 260, bottom = H - 130, rh = Math.min(96, (bottom - top) / Math.max(rows.length, 1));
-  const big = Math.round(Math.min(40, rh * 0.42)), small = Math.round(Math.min(27, rh * 0.29));
+  if (icon) { g.save(); g.beginPath(); g.roundRect(60, 75, 124, 124, 28); g.clip(); g.drawImage(icon, 60, 75, 124, 124); g.restore(); }
+  const tx = icon ? 214 : 60, tw = W - 50 - tx;
+  g.fillStyle = "#ffffff";
+  let t = fit("Cheapest meat near", 800, 62, 40, tw); g.fillText(t, tx, 112);
+  t = fit(`${ru.city} this week`, 800, 62, 40, tw); g.fillText(t, tx, 180);
+  const ends = endsRange(rows);
+  g.globalAlpha = 0.9;
+  t = fit(`From this week's store ads${ends ? ` · prices good through ${ends}` : ""}`, 500, 30, 22, tw); g.fillText(t, tx, 228);
+  g.globalAlpha = 1;
+  const top = 296, bottom = H - 210, rh = Math.min(136, (bottom - top) / Math.max(rows.length, 1));
+  const big = Math.round(Math.min(44, rh * 0.4)), small = Math.round(Math.min(28, rh * 0.27)), price = Math.round(Math.min(54, rh * 0.44));
   rows.forEach((x, i) => {
     const y = top + i * rh;
-    if (i % 2) { g.fillStyle = "#f5f5f7"; g.fillRect(40, y, W - 80, rh); }
-    g.fillStyle = "#1d1d1f"; g.font = `700 ${big}px ${F}`; g.fillText(x.label, 70, y + rh * 0.47);
-    g.fillStyle = "#5f6368"; g.font = `500 ${small}px ${F}`; g.fillText(withEnds(whereFull(x), x), 70, y + rh * 0.84);
-    g.textAlign = "right";
-    g.fillStyle = x.low ? "#b3261e" : "#1d1d1f"; g.font = `800 ${big}px ${F}`; g.fillText(`${money(x.per_lb)}/lb`, W - 70, y + rh * 0.47);
-    g.fillStyle = x.low ? "#b3261e" : "#5f6368"; g.font = `600 ${small}px ${F}`;
-    g.fillText(x.low ? `🔥 ${lowNote(x)}` : x.regular_per_lb ? `reg ${money(x.regular_per_lb)}` : "", W - 70, y + rh * 0.84);
+    if (i % 2) { g.fillStyle = "#f5f5f7"; g.beginPath(); g.roundRect(40, y, W - 80, rh, 14); g.fill(); }
+    const note = x.low ? `🔥 ${lowNote(x)}` : "";
+    // The price (and its 🔥 note) on the right; the name and details get what's left.
+    g.textAlign = "right"; g.fillStyle = RED;
+    g.font = `800 ${Math.round(price * 0.56)}px ${F}`; const unitW = g.measureText("/lb").width;
+    g.fillText("/lb", W - 70, y + rh * (note ? 0.46 : 0.6));
+    g.font = `800 ${price}px ${F}`; const p = money(x.per_lb), priceW = g.measureText(p).width + unitW;
+    g.fillText(p, W - 70 - unitW, y + rh * (note ? 0.46 : 0.6));
+    let noteW = 0;
+    if (note) { g.font = `600 ${small}px ${F}`; noteW = g.measureText(note).width; g.fillText(note, W - 70, y + rh * 0.8); }
     g.textAlign = "left";
+    const leftW = W - 140 - Math.max(priceW, noteW) - 30;
+    g.fillStyle = "#1d1d1f"; t = fit(x.label, 700, big, Math.round(big * 0.75), leftW); g.fillText(t, 70, y + rh * 0.46);
+    const details = [where(x), itemNotes(x), x.regular_per_lb ? `reg. ${money(x.regular_per_lb)}/lb` : "", endsNote(x) === "ends today" ? "ends today" : ""]
+      .filter(Boolean).join(" · ");
+    g.fillStyle = "#5f6368"; t = fit(details, 500, small, Math.round(small * 0.8), leftW); g.fillText(t, 70, y + rh * 0.8);
   });
-  g.fillStyle = "#1d1d1f"; g.font = `700 38px ${F}`; g.textAlign = "center"; g.fillText("meatdeals.app", W / 2, H - 70);
-  g.fillStyle = "#5f6368"; g.font = `500 26px ${F}`; g.fillText("Free app · price alerts for your favorite cuts", W / 2, H - 32);
+  g.textAlign = "center";
+  g.font = `800 40px ${F}`; const bw = g.measureText("Free app · Meat Deals").width + 108;
+  g.fillStyle = RED; g.beginPath(); g.roundRect((W - bw) / 2, H - 184, bw, 88, 20); g.fill();
+  g.fillStyle = "#ffffff"; g.fillText("Free app · Meat Deals", W / 2, H - 126);
+  g.fillStyle = "#5f6368"; g.font = `500 27px ${F}`;
+  g.fillText("Every store's weekly ad, side by side · alerts when your cuts go on sale", W / 2, H - 46);
+  g.textAlign = "left";
   return c;
 }
 
