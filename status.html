@@ -58,6 +58,8 @@
   .chart .grid { position: absolute; left: 36px; right: 0; top: 8px; border-top: 1px dashed color-mix(in srgb, var(--fg) 15%, transparent); }
   .chart .grid.mid { top: calc(8px + 80px); }
   .chart .grid span { position: absolute; right: 100%; margin-right: 6px; top: -9px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart .goal { position: absolute; left: 36px; right: 0; border-top: 2px dashed var(--fg); opacity: .55; pointer-events: none; z-index: 1; }
+  .chart .goal span { position: absolute; right: 0; top: -18px; font-size: 12px; color: var(--fg); }
   .bars { display: flex; align-items: flex-end; gap: 2px; height: 160px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 25%, transparent); }
   .col { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
   .bar { width: 100%; background: var(--chart); border-radius: 4px 4px 0 0; }
@@ -713,7 +715,7 @@ async function findRoundup() {
 
 // Is anyone using the app, and coming back? Counts from usage_view: phones are tallied by a hashed random id when they
 // search or open the app. The Growth tab is the "ready to charge?" view; GOALS are rough targets, change them freely.
-const GOALS = { weeklyUsers: 1000, week4: 0.25, heavyAlerts: 50, accounts: 250 };
+const GOALS = { weeklyUsers: 1000, week4: 0.25, heavyAlerts: 50, accounts: 250, dailyUsers: 100, dailySearches: 500 };
 const n = (x) => Number(x || 0).toLocaleString();
 const pct = (x) => `${Math.round(x * 100)}%`;
 const shortDay = (iso) => new Date(iso + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -861,8 +863,9 @@ function renderGrowth(u) {
   const byDay = new Map((u.by_day || []).map((x) => [x.day, x]));
   const days = Array.from({ length: 30 }, (_, i) => plusDays(today, i - 29));
   const xl = [days[0], days[Math.floor((days.length - 1) / 2)], days[days.length - 1]];
-  const dayChart = (key) => {
-    const scale = niceMax(Math.max(1, ...days.map((d) => byDay.get(d)?.[key] || 0)));
+  // Daily milestone (dashed line): 100 users and 500 searches in a day. The scale always reaches it so the gap is visible.
+  const dayChart = (key, goal) => {
+    const scale = niceMax(Math.max(1, goal, ...days.map((d) => byDay.get(d)?.[key] || 0)));
     const bars = days.map((d) => {
       if (u.since && d < u.since) return `<div class="col" data-tip="${esc(`<strong>${shortDay(d)}</strong><br>Not counted yet`)}"></div>`;
       const x = byDay.get(d) || { users: 0, searches: 0, opens: 0 };
@@ -871,9 +874,15 @@ function renderGrowth(u) {
     }).join("");
     return `<div class="chart">
       <div class="grid"><span>${n(scale)}</span></div><div class="grid mid"><span>${n(scale / 2)}</span></div>
+      <div class="goal" style="top:calc(8px + ${(1 - goal / scale) * 160}px)"><span>goal ${n(goal)}</span></div>
       <div class="bars">${bars}</div>
       <div class="xl">${xl.map((d) => `<span>${shortDay(d)}</span>`).join("")}</div>
     </div>`;
+  };
+  const goalNote = (key, goal) => {
+    const hit = days.filter((d) => d !== today && (byDay.get(d)?.[key] || 0) >= goal).length;
+    const best = Math.max(0, ...days.filter((d) => d !== today).map((d) => byDay.get(d)?.[key] || 0));
+    return ` · goal ${n(goal)}/day · ${hit ? `reached on ${hit} ${hit === 1 ? "day" : "days"}` : `best ${n(best)}`}`;
   };
   const began = u.since && u.since > days[0] ? ` · counting began ${shortDay(u.since)}` : "";
 
@@ -897,11 +906,11 @@ function renderGrowth(u) {
     <h2>Ready to charge? <small>${reached} of ${signals.length} signals reached</small></h2>
     <div class="sigs">${signals.map(signal).join("")}</div>
 
-    <h2>Daily users <small>last 30 days${began}</small></h2>
-    ${dayChart("users")}
+    <h2>Daily users <small>last 30 days${began}${goalNote("users", GOALS.dailyUsers)}</small></h2>
+    ${dayChart("users", GOALS.dailyUsers)}
 
-    <h2>Daily searches <small>last 30 days${began}</small></h2>
-    ${dayChart("searches")}
+    <h2>Daily searches <small>last 30 days${began}${goalNote("searches", GOALS.dailySearches)}</small></h2>
+    ${dayChart("searches", GOALS.dailySearches)}
 
     <h2>Coming back <small>by the week phones were first seen</small></h2>
     <div class="scroll"><table class="cohorts"><thead><tr><th>First seen</th><th class="num">Phones</th><th class="num">Week 1</th><th class="num">Week 2</th><th class="num">Week 3</th><th class="num">Week 4</th><th class="num hide-sm">Active that week</th></tr></thead><tbody>
