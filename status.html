@@ -857,18 +857,25 @@ function renderGrowth(u) {
   ];
   const reached = signals.filter((s) => s.state === "ok").length;
 
-  // Daily users, last 30 days (missing days are zeros). Today is still filling, so it's drawn lighter.
+  // Daily users and daily searches, last 30 days (missing days are zeros). Today is still filling, so it's drawn lighter.
   const byDay = new Map((u.by_day || []).map((x) => [x.day, x]));
   const days = Array.from({ length: 30 }, (_, i) => plusDays(today, i - 29));
-  const top = Math.max(1, ...days.map((d) => byDay.get(d)?.users || 0));
-  const scale = niceMax(top);
-  const bars = days.map((d) => {
-    if (u.since && d < u.since) return `<div class="col" data-tip="${esc(`<strong>${shortDay(d)}</strong><br>Not counted yet`)}"></div>`;
-    const x = byDay.get(d) || { users: 0, searches: 0, opens: 0 };
-    const tip = `<strong>${shortDay(d)}${d === today ? " (so far)" : ""}</strong><br>${n(x.users)} users<br>${n(x.searches)} searches${x.opens ? ` · ${n(x.opens)} opens` : ""}`;
-    return `<div class="col${d === today ? " today" : ""}" data-tip="${esc(tip)}"><div class="bar" style="height:${(x.users / scale) * 100}%"></div></div>`;
-  }).join("");
-  const xl = days.length ? [days[0], days[Math.floor((days.length - 1) / 2)], days[days.length - 1]] : [];
+  const xl = [days[0], days[Math.floor((days.length - 1) / 2)], days[days.length - 1]];
+  const dayChart = (key) => {
+    const scale = niceMax(Math.max(1, ...days.map((d) => byDay.get(d)?.[key] || 0)));
+    const bars = days.map((d) => {
+      if (u.since && d < u.since) return `<div class="col" data-tip="${esc(`<strong>${shortDay(d)}</strong><br>Not counted yet`)}"></div>`;
+      const x = byDay.get(d) || { users: 0, searches: 0, opens: 0 };
+      const tip = `<strong>${shortDay(d)}${d === today ? " (so far)" : ""}</strong><br>${n(x.users)} users<br>${n(x.searches)} searches${x.opens ? ` · ${n(x.opens)} opens` : ""}`;
+      return `<div class="col${d === today ? " today" : ""}" data-tip="${esc(tip)}"><div class="bar" style="height:${((x[key] || 0) / scale) * 100}%"></div></div>`;
+    }).join("");
+    return `<div class="chart">
+      <div class="grid"><span>${n(scale)}</span></div><div class="grid mid"><span>${n(scale / 2)}</span></div>
+      <div class="bars">${bars}</div>
+      <div class="xl">${xl.map((d) => `<span>${shortDay(d)}</span>`).join("")}</div>
+    </div>`;
+  };
+  const began = u.since && u.since > days[0] ? ` · counting began ${shortDay(u.since)}` : "";
 
   // Weekly users and retention by the week a phone was first seen.
   const weeks = u.weeks || [];
@@ -890,12 +897,11 @@ function renderGrowth(u) {
     <h2>Ready to charge? <small>${reached} of ${signals.length} signals reached</small></h2>
     <div class="sigs">${signals.map(signal).join("")}</div>
 
-    <h2>Daily users <small>last 30 days${u.since && u.since > days[0] ? ` · counting began ${shortDay(u.since)}` : ""}</small></h2>
-    <div class="chart">
-      <div class="grid"><span>${n(scale)}</span></div><div class="grid mid"><span>${n(scale / 2)}</span></div>
-      <div class="bars">${bars}</div>
-      <div class="xl">${xl.map((d) => `<span>${shortDay(d)}</span>`).join("")}</div>
-    </div>
+    <h2>Daily users <small>last 30 days${began}</small></h2>
+    ${dayChart("users")}
+
+    <h2>Daily searches <small>last 30 days${began}</small></h2>
+    ${dayChart("searches")}
 
     <h2>Coming back <small>by the week phones were first seen</small></h2>
     <div class="scroll"><table class="cohorts"><thead><tr><th>First seen</th><th class="num">Phones</th><th class="num">Week 1</th><th class="num">Week 2</th><th class="num">Week 3</th><th class="num">Week 4</th><th class="num hide-sm">Active that week</th></tr></thead><tbody>
