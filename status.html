@@ -715,7 +715,7 @@ async function findRoundup() {
 
 // Is anyone using the app, and coming back? Counts from usage_view: phones are tallied by a hashed random id when they
 // search or open the app. The Growth tab is the "ready to charge?" view; GOALS are rough targets, change them freely.
-const GOALS = { weeklyUsers: 1000, week4: 0.25, heavyAlerts: 50, accounts: 250, dailyUsers: 100, dailySearches: 500 };
+const GOALS = { weeklyUsers: 1000, week4: 0.25, accounts: 250, dailyUsers: 100, dailySearches: 500 };
 const n = (x) => Number(x || 0).toLocaleString();
 const pct = (x) => `${Math.round(x * 100)}%`;
 const shortDay = (iso) => new Date(iso + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -843,7 +843,6 @@ function renderGrowth(u) {
   const firstW4 = cohorts.length ? plusDays(cohorts[0].week, 35) : null;
   const per = u.alerts_per_owner || {};
   const owners = Object.values(per).reduce((s, x) => s + x, 0);
-  const heavy = (per["4-5"] || 0) + (per["6+"] || 0);
 
   const signals = [
     { name: "Weekly users", value: n(u.users_7), goal: n(GOALS.weeklyUsers), frac: u.users_7 / GOALS.weeklyUsers,
@@ -852,8 +851,6 @@ function renderGrowth(u) {
       state: w4 == null ? "none" : w4 >= GOALS.week4 ? "ok" : "warn",
       note: w4 == null ? `First reading ${firstW4 ? shortDay(firstW4) : "after a few weeks"}.${w1 != null ? ` Back the next week so far: ${pct(w1)}.` : ""}`
         : `Of phones first seen 4+ weeks ago, the share that used the app in their 4th week after or still have an alert on.${w1 != null ? ` Week 1: ${pct(w1)}.` : ""}` },
-    { name: "Want more than a free plan", value: n(heavy), goal: n(GOALS.heavyAlerts), frac: heavy / GOALS.heavyAlerts,
-      state: heavy >= GOALS.heavyAlerts ? "ok" : "warn", note: `Phones or accounts with 4+ alerts (more than a 3-alert free plan would allow)${owners ? `: ${pct(heavy / owners)} of everyone with alerts` : ""}.` },
     { name: "Email sign-ups", value: n(u.accounts), goal: n(GOALS.accounts), frac: u.accounts / GOALS.accounts,
       state: u.accounts >= GOALS.accounts ? "ok" : "warn", note: "Accounts: people you can reach when a paid plan launches." },
   ];
