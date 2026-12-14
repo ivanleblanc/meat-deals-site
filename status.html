@@ -515,12 +515,7 @@ function itemNotes(x) {
   if (/frozen/.test(s)) q.push("frozen");
   return q.join(", ");
 }
-// "Dec 15": when this week's prices end (the header), the picked rows' earliest end date. A range ("Dec 15–22") read
-// as when the sale runs, so rows that last longer say so on their own line instead ("good through Dec 22").
-function endsFirst(rows) {
-  const ds = rows.map((x) => x.ends_at && new Date(x.ends_at)).filter(Boolean).sort((a, b) => a - b);
-  return ds.length ? ds[0] : null;
-}
+// Each row says when its price ends ("good through Dec 22"); stores' ads end on different days.
 const md = (d) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 // A 1080×1350 picture of the list (fits Facebook, Instagram and Nextdoor posts, and feed ads): red header with the
@@ -545,9 +540,8 @@ async function roundupImage(withIcon = true) {
   g.fillStyle = "#ffffff";
   let t = fit("Cheapest meat near", 800, 62, 40, tw); g.fillText(t, tx, 112);
   t = fit(`${ru.city} this week`, 800, 62, 40, tw); g.fillText(t, tx, 180);
-  const first = endsFirst(rows), ends = first ? md(first) : "";
   g.globalAlpha = 0.9;
-  t = fit(`From this week's store ads${ends ? ` · prices good through ${ends}` : ""}`, 500, 30, 22, tw); g.fillText(t, tx, 228);
+  t = fit("From this week's store ads", 500, 30, 22, tw); g.fillText(t, tx, 228);
   g.globalAlpha = 1;
   const top = 296, bottom = H - 210, rh = Math.min(136, (bottom - top) / Math.max(rows.length, 1));
   const big = Math.round(Math.min(44, rh * 0.4)), small = Math.round(Math.min(28, rh * 0.27)), price = Math.round(Math.min(54, rh * 0.44));
@@ -566,8 +560,7 @@ async function roundupImage(withIcon = true) {
     g.textAlign = "left";
     const leftW = W - 140 - Math.max(priceW, noteW) - 30;
     g.fillStyle = "#1d1d1f"; t = fit(x.label, 700, big, Math.round(big * 0.75), leftW); g.fillText(t, 70, y + rh * 0.46);
-    const details = [where(x), itemNotes(x), x.regular_per_lb ? `reg. ${money(x.regular_per_lb)}/lb` : "", endsNote(x) === "ends today" ? "ends today"
-      : x.ends_at && first && new Date(x.ends_at).toDateString() !== first.toDateString() ? `good through ${md(x.ends_at)}` : ""]
+    const details = [where(x), itemNotes(x), x.regular_per_lb ? `reg. ${money(x.regular_per_lb)}/lb` : "", endsNote(x) === "ends today" ? "ends today" : x.ends_at ? `good through ${md(x.ends_at)}` : ""]
       .filter(Boolean).join(" · ");
     g.fillStyle = "#5f6368"; t = fit(details, 500, small, Math.round(small * 0.8), leftW); g.fillText(t, 70, y + rh * 0.8);
   });
